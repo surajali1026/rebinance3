@@ -3,7 +3,6 @@ package com.surajali.rebinance3.footprint
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.TreeMap
-import kotlin.math.max
 
 data class CandleWindow(
     val openTimeMs: Long,
@@ -79,35 +78,35 @@ object PureFootprintEngine {
         val candles = ordered.mapIndexed { index, window ->
             val map = levels[index]
             val prices = map.keys.toList()
-            val rows = prices.mapIndexed { rowIndex, price ->
+            // Diagonal comparison is only valid when the actual exchange tick size is known.
+            val tick = config.priceStep.takeIf { it > 0.0 }?.let { BigDecimal.valueOf(it).stripTrailingZeros() }
+            val rows = prices.map { price ->
                 val current = map.getValue(price)
-                val buyOpposite = prices.getOrNull(rowIndex - 1)?.let { map.getValue(it).bidQuote }
-                val sellOpposite = prices.getOrNull(rowIndex + 1)?.let { map.getValue(it).askQuote }
-                val buyRatio = ratio(current.askQuote, buyOpposite)
-                val sellRatio = ratio(current.bidQuote, sellOpposite)
+                val buyOpposite = tick?.let { map[price.subtract(it)]?.bidQuote }
+                val sellOpposite = tick?.let { map[price.add(it)]?.askQuote }
                 FootprintLevel(
                     price = price.toDouble(),
                     bidBaseQty = current.bidBase,
                     askBaseQty = current.askBase,
                     bidQuoteQty = current.bidQuote,
                     askQuoteQty = current.askQuote,
-                    buyImbalancePercent = buyRatio,
-                    sellImbalancePercent = sellRatio,
+                    buyImbalancePercent = ratio(current.askQuote, buyOpposite),
+                    sellImbalancePercent = ratio(current.bidQuote, sellOpposite),
                     buyByVenue = current.buyVenue.toMap(),
                     sellByVenue = current.sellVenue.toMap()
                 )
             }.filter { it.totalQuoteQty >= config.minLevelQuoteVolume }
 
-            val buyStack = stacked(prices, map, config, true)
-            val sellStack = stacked(prices, map, config, false)
-            val poc = rows.maxByOrNull { it.totalQuoteQty }?.price
+            val buyStack = if (tick == null) emptySet() else stacked(prices, map, config, tick, true)
+            val sellStack = if (tick == null) emptySet() else stacked(prices, map, config, tick, false)
+            val poc = map.entries.maxByOrNull { it.value.askQuote + it.value.bidQuote }?.key?.toDouble()
             FootprintCandle(
                 openTimeMs = window.openTimeMs,
                 closeTimeMs = window.closeTimeMs,
                 levels = rows,
                 pocPrice = poc,
-                deltaQuoteQty = rows.sumOf { it.deltaQuoteQty },
-                totalQuoteQty = rows.sumOf { it.totalQuoteQty },
+                deltaQuoteQty = map.values.sumOf { it.askQuote - it.bidQuote },
+                totalQuoteQty = map.values.sumOf { it.askQuote + it.bidQuote },
                 stackedBuy = buyStack,
                 stackedSell = sellStack,
                 duplicateTrades = duplicates[index],
@@ -127,23 +126,28 @@ object PureFootprintEngine {
         prices: List<BigDecimal>,
         map: TreeMap<BigDecimal, MutableLevel>,
         config: FootprintSettings,
+        tick: BigDecimal,
         buy: Boolean
     ): Set<Double> {
-        val qualifying = prices.mapIndexed { i, p ->
-            val level = map.getValue(p)
-            val opposite = if (buy) prices.getOrNull(i - 1)?.let { map.getValue(it).bidQuote }
-                           else prices.getOrNull(i + 1)?.let { map.getValue(it).askQuote }
+        val qualifying = prices.map { price ->
+            val level = map.getValue(price)
+            val oppositePrice = if (buy) price.subtract(tick) else price.add(tick)
+            val opposite = map[oppositePrice]?.let { if (buy) it.bidQuote else it.askQuote }
             val primary = if (buy) level.askQuote else level.bidQuote
-            val ratio = ratio(primary, opposite)
-            p to (ratio != null && ratio >= config.imbalancePercent && primary > 0.0)
+            val value = ratio(primary, opposite) != null && (ratio(primary, opposite) ?: 0.0) >= config.imbalancePercent
+            price to value
         }
         val result = linkedSetOf<Double>()
         var run = mutableListOf<BigDecimal>()
+        var previous: BigDecimal? = null
         for ((price, qualifies) in qualifying) {
-            if (qualifies) run.add(price) else {
+            val contiguous = previous == null || price.subtract(previous) == tick
+            if (!contiguous || !qualifies) {
                 if (run.size >= config.stackedLevels) result.addAll(run.map { it.toDouble() })
                 run = mutableListOf()
             }
+            if (qualifies) run.add(price)
+            previous = price
         }
         if (run.size >= config.stackedLevels) result.addAll(run.map { it.toDouble() })
         return result
