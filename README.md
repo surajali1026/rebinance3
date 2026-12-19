@@ -1,19 +1,29 @@
 # rebinance3
 
-Android-first Futures Volume Footprint project.
+Android-first Binance USDⓈ-M Futures footprint application.
+
+## Implemented
+- Live Binance Futures `aggTrade` WebSocket feed for selectable symbols.
+- Correct aggressor-side interpretation from Binance maker flag (`m`).
+- Pure executed-trade aggregation; no OHLCV allocation or synthetic bid/ask volume.
+- 1m, 5m, and 15m candle windows with bid/ask quote volume, delta, POC, diagonal ratio, and stacked imbalance display.
+- Deduplication and exchange-aware footprint models in the pure engine.
+- Debug APK is uploaded by GitHub Actions as the `rebinance3-debug-apk` artifact after tests/build pass.
 
 ## Indicator rules
-- Pure mode: only actual executed public trade prints create price levels.
-- No OHLCV-to-price allocation, synthetic bid/ask split, or estimated footprint.
-- Bybit is intentionally excluded from exchange models, adapters, and UI.
+- Only actual executed public trade prints create price levels.
+- Binance USDⓈ-M is the first live adapter.
+- Bybit is intentionally excluded.
 - Exchange adapters must preserve exchange-provided aggressor side and trade identity.
-- If trade capture is incomplete, mark the candle incomplete; do not present it as verified.
-
-## Initial scope
-- Binance USDⓈ-M Futures first.
-- Extensible adapter boundary for validated CEX perpetual and perpetual DEX feeds.
-- Exact-price aggregation, optional user-configured price grouping, diagonal imbalance, stacked imbalance, POC, and exchange breakdown.
+- Incomplete capture must never be presented as verified complete data.
 - No MSS/CHOCH entry logic.
 
-## Project status
-This repository was empty when work began. This commit initializes the Android project and indicator core. Existing Binance3 UI/chart source was not present in this repository, so chart integration must be brought in separately rather than claimed as already migrated.
+## Next development
+- Historical trade backfill and candle completeness tracking.
+- Footprint chart/volume profile visualization and configurable price grouping.
+- Additional validated CEX and perpetual DEX adapters.
+- Absorption detection based on actual trade flow plus a separately sourced order-book feed.
+- Settings persistence, watchlist, and performance optimization.
+
+## Build
+Open the latest successful **Android CI** run in GitHub Actions and download the `rebinance3-debug-apk` artifact. This is a debug APK, not a Play Store release.
