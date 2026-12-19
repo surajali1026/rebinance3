@@ -35,6 +35,7 @@ import com.surajali.rebinance3.footprint.CandleWindow
 import com.surajali.rebinance3.footprint.FootprintCandle
 import com.surajali.rebinance3.footprint.FootprintSettings
 import com.surajali.rebinance3.footprint.FootprintTrade
+import com.surajali.rebinance3.footprint.FuturesVenue
 import com.surajali.rebinance3.footprint.PureFootprintEngine
 import com.surajali.rebinance3.footprint.AbsorptionDetector
 import java.util.Locale
@@ -273,6 +274,17 @@ private fun ReBinance3Screen() {
                     Metric("TOTAL VOL", format(candle?.totalQuoteQty ?: 0.0), Color.White)
                     Metric("POC", candle?.pocPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Color(0xFFFFD166))
                 }
+                val binanceVolume = candle?.levels?.sumOf {
+                    (it.buyByVenue[FuturesVenue.BINANCE] ?: 0.0) + (it.sellByVenue[FuturesVenue.BINANCE] ?: 0.0)
+                } ?: 0.0
+                val hyperliquidVolume = candle?.levels?.sumOf {
+                    (it.buyByVenue[FuturesVenue.HYPERLIQUID] ?: 0.0) + (it.sellByVenue[FuturesVenue.HYPERLIQUID] ?: 0.0)
+                } ?: 0.0
+                Text(
+                    "BINANCE ${format(binanceVolume)}   ·   HYPERLIQUID DEX ${format(hyperliquidVolume)}",
+                    color = Muted,
+                    fontSize = 9.sp
+                )
                 book?.let { current ->
                     Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("BID ${current.bestBid?.let { String.format(Locale.US, "%.2f", it.price) } ?: "—"}", color = Green, fontSize = 11.sp)
