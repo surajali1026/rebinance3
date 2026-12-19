@@ -23,8 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.surajali.rebinance3.data.AbsorptionCandidate
-import com.surajali.rebinance3.data.AbsorptionSide
+import com.surajali.rebinance3.footprint.AbsorptionCandidate
+import com.surajali.rebinance3.footprint.AbsorptionSide
 import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
 import com.surajali.rebinance3.data.BinanceFuturesTradeStream
 import com.surajali.rebinance3.data.BinancePartialDepthStream
