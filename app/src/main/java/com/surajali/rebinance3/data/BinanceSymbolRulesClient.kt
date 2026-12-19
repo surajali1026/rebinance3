@@ -14,7 +14,7 @@ class BinanceSymbolRulesClient {
     fun loadPriceTick(symbol: String, onResult: (Result<Double>) -> Unit) {
         val normalized = symbol.uppercase().filter { it.isLetterOrDigit() }
         val request = Request.Builder()
-            .url("https://fapi.binance.com/fapi/v1/exchangeInfo?symbol=$normalized")
+            .url("https://fapi.binance.com/fapi/v1/exchangeInfo")
             .get().build()
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = onResult(Result.failure(e))
@@ -27,8 +27,19 @@ class BinanceSymbolRulesClient {
                     try {
                         val root = JSONObject(it.body?.string().orEmpty())
                         val symbols = root.getJSONArray("symbols")
-                        require(symbols.length() > 0) { "Unknown futures symbol" }
-                        val filters = symbols.getJSONObject(0).getJSONArray("filters")
+                        var target: JSONObject? = null
+                        for (i in 0 until symbols.length()) {
+                            val candidate = symbols.getJSONObject(i)
+                            if (candidate.optString("symbol") == normalized &&
+                                candidate.optString("contractType") == "PERPETUAL" &&
+                                candidate.optString("status") == "TRADING"
+                            ) {
+                                target = candidate
+                                break
+                            }
+                        }
+                        val contract = requireNotNull(target) { "No active USD-M perpetual symbol: $normalized" }
+                        val filters = contract.getJSONArray("filters")
                         var tick = 0.0
                         for (i in 0 until filters.length()) {
                             val filter = filters.getJSONObject(i)
