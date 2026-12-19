@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.surajali.rebinance3.footprint.AbsorptionCandidate
 import com.surajali.rebinance3.footprint.AbsorptionSide
 import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
@@ -56,15 +58,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ReBinance3Screen() {
     MaterialTheme(colorScheme = darkColorScheme()) {
+        val context = LocalContext.current
+        val preferences = remember(context) {
+            context.getSharedPreferences("rebinance3_settings", android.content.Context.MODE_PRIVATE)
+        }
         val trades = remember { mutableStateListOf<FootprintTrade>() }
-        var symbol by remember { mutableStateOf("BTCUSDT") }
-        var inputSymbol by remember { mutableStateOf("BTCUSDT") }
+        var symbol by remember { mutableStateOf(preferences.getString("symbol", "BTCUSDT") ?: "BTCUSDT") }
+        var inputSymbol by remember { mutableStateOf(symbol) }
+        var watchlist by remember {
+            mutableStateOf(
+                (preferences.getString("watchlist", "BTCUSDT,ETHUSDT,SOLUSDT") ?: "BTCUSDT,ETHUSDT,SOLUSDT")
+                    .split(",").filter { it.isNotBlank() }.distinct().take(8)
+            )
+        }
         var status by remember { mutableStateOf("Connecting") }
         var depthStatus by remember { mutableStateOf("Depth connecting") }
         var dexStatus by remember { mutableStateOf("Hyperliquid connecting") }
-        var timeframe by remember { mutableStateOf(60_000L) }
-        var imbalance by remember { mutableStateOf(300.0) }
-        var stackedLevels by remember { mutableStateOf(3) }
+        var timeframe by remember { mutableStateOf(preferences.getLong("timeframe", 60_000L)) }
+        var imbalance by remember { mutableStateOf(preferences.getFloat("imbalance", 300f).toDouble()) }
+        var stackedLevels by remember { mutableStateOf(preferences.getInt("stackedLevels", 3)) }
         var priceTick by remember { mutableStateOf(0.0) }
         var candle by remember { mutableStateOf<FootprintCandle?>(null) }
         var totalTrades by remember { mutableStateOf(0) }
@@ -74,6 +86,16 @@ private fun ReBinance3Screen() {
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
         val history = remember { BinanceFuturesHistoryClient() }
         val symbolRules = remember { BinanceSymbolRulesClient() }
+
+        LaunchedEffect(symbol, timeframe, imbalance, stackedLevels, watchlist) {
+            preferences.edit()
+                .putString("symbol", symbol)
+                .putLong("timeframe", timeframe)
+                .putFloat("imbalance", imbalance.toFloat())
+                .putInt("stackedLevels", stackedLevels)
+                .putString("watchlist", watchlist.joinToString(","))
+                .apply()
+        }
 
         fun refreshFootprint() {
             if (trades.isEmpty()) {
@@ -171,6 +193,8 @@ private fun ReBinance3Screen() {
             val clean = next.uppercase(Locale.US).filter { it.isLetterOrDigit() }.take(20)
             if (clean.isBlank()) return
             symbol = clean
+            inputSymbol = clean
+            watchlist = (listOf(clean) + watchlist.filterNot { it == clean }).take(8)
             trades.clear()
             candle = null
             book = null
@@ -188,7 +212,7 @@ private fun ReBinance3Screen() {
             }
             stream.disconnect()
             depthStream.disconnect()
-            history.loadRecent(clean, 1000) { result ->
+            history.loadRecent(clean, 5000) { result ->
                 mainHandler.post {
                     result.onSuccess { historical ->
                         if (symbol == clean) {
@@ -243,6 +267,14 @@ private fun ReBinance3Screen() {
                     )
                     Button(onClick = { connectSymbol(inputSymbol) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
                         Text("CONNECT", color = Bg, fontWeight = FontWeight.Bold)
+                    }
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(watchlist) { savedSymbol ->
+                        SmallChoice(savedSymbol, symbol == savedSymbol) { connectSymbol(savedSymbol) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
