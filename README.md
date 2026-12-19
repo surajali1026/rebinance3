@@ -6,7 +6,7 @@ Android-first pure executed-trade footprint for perpetual futures.
 - Binance USDⓈ-M Futures live `aggTrade` feed with reconnect and aggressor-side mapping.
 - Bounded Binance aggregate-trade backfill: up to 5,000 recent prints, fetched in pages of at most 1,000.
 - Hyperliquid perpetual DEX live trades merged into the same footprint, with venue-aware trade IDs.
-- Binance USD-M top-20 partial depth stream with reconnect. This is a partial depth snapshot feed, not a sequence-synchronized full local order book.
+- Binance USD-M top-20 partial depth stream with reconnect and a compact visible-depth profile. This is a partial depth snapshot feed, not a sequence-synchronized full local order book.
 - Binance `exchangeInfo` price tick lookup; diagonal comparisons use the exact adjacent exchange tick and do not compare across missing price levels.
 - Executed-trade-derived candles, 1m/5m/15m views, bid/ask quote volume, delta, POC, diagonal imbalance and stacked imbalance.
 - User controls for 200%/300%/500% imbalance and 2/3/4 stacked levels.
