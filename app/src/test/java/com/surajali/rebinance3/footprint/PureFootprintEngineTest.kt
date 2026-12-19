@@ -54,3 +54,40 @@ class PureFootprintEngineTest {
         assertEquals(100.0, result.candles.single().levels.single().price, 0.0001)
     }
 }
+
+
+    @Test
+    fun diagonalImbalanceUsesExactExchangeTickAndNotNearestTradedPrice() {
+        val trades = listOf(
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_000, 100.0, 1.0, 100.0, false, "b0"),
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_001, 100.1, 4.0, 400.4, true, "a1"),
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_002, 100.2, 1.0, 100.2, false, "b2")
+        )
+        val result = PureFootprintEngine.calculate(
+            "BTCUSDT",
+            listOf(CandleWindow(1_000, 2_000)),
+            trades,
+            FootprintSettings(priceStep = 0.1, imbalancePercent = 300.0)
+        )
+        val middle = result.candles.single().levels.first { kotlin.math.abs(it.price - 100.1) < 1e-8 }
+        assertEquals(400.4 / 100.0 * 100.0, middle.buyImbalancePercent!!, 0.001)
+        val upper = result.candles.single().levels.first { kotlin.math.abs(it.price - 100.2) < 1e-8 }
+        assertEquals(null, upper.buyImbalancePercent)
+    }
+
+    @Test
+    fun diagonalDoesNotCompareAcrossMissingTickAndPocUsesAllTrades() {
+        val trades = listOf(
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_000, 100.0, 10.0, 1000.0, true, "large"),
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_001, 100.2, 1.0, 100.0, false, "small")
+        )
+        val candle = PureFootprintEngine.calculate(
+            "BTCUSDT",
+            listOf(CandleWindow(1_000, 2_000)),
+            trades,
+            FootprintSettings(priceStep = 0.1, minLevelQuoteVolume = 500.0)
+        ).candles.single()
+        assertEquals(100.0, candle.pocPrice!!, 0.0001)
+        assertEquals(1, candle.levels.size)
+        assertEquals(null, candle.levels.single().sellImbalancePercent)
+    }
