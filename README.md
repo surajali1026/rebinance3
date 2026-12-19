@@ -1,29 +1,35 @@
 # rebinance3
 
-Android-first Binance USDⓈ-M Futures footprint application.
+Android-first pure executed-trade footprint for perpetual futures.
 
 ## Implemented
-- Live Binance Futures `aggTrade` WebSocket feed for selectable symbols.
-- Correct aggressor-side interpretation from Binance maker flag (`m`).
-- Pure executed-trade aggregation; no OHLCV allocation or synthetic bid/ask volume.
-- 1m, 5m, and 15m candle windows with bid/ask quote volume, delta, POC, diagonal ratio, and stacked imbalance display.
-- Deduplication and exchange-aware footprint models in the pure engine.
-- Debug APK is uploaded by GitHub Actions as the `rebinance3-debug-apk` artifact after tests/build pass.
+- Binance USDⓈ-M Futures live `aggTrade` feed with reconnect and aggressor-side mapping.
+- Binance recent aggregate-trade backfill (latest 1,000 prints).
+- Hyperliquid perpetual DEX live trades merged into the same footprint, with venue-aware trade IDs.
+- Binance USD-M top-20 partial depth stream with reconnect. This is a partial depth snapshot feed, not a sequence-synchronized full local order book.
+- Binance `exchangeInfo` price tick lookup; diagonal comparisons use the exact adjacent exchange tick and do not compare across missing price levels.
+- Executed-trade-derived candles, 1m/5m/15m views, bid/ask quote volume, delta, POC, diagonal imbalance and stacked imbalance.
+- User controls for 200%/300%/500% imbalance and 2/3/4 stacked levels.
+- Potential absorption heuristic from recent aggressive prints and currently visible resting depth. This is not a confirmed absorption signal because the current top-20 feed does not prove order replenishment.
+- Background footprint calculation with throttled updates.
+- GitHub Actions runs unit tests, builds a debug APK, and uploads `rebinance3-debug-apk` on success.
 
-## Indicator rules
-- Only actual executed public trade prints create price levels.
-- Binance USDⓈ-M is the first live adapter.
+## Pure-mode rules
+- Only actual public executed trade prints create footprint levels.
+- No OHLCV allocation, synthetic bid/ask split, or estimated footprint volume.
 - Bybit is intentionally excluded.
-- Exchange adapters must preserve exchange-provided aggressor side and trade identity.
-- Incomplete capture must never be presented as verified complete data.
 - No MSS/CHOCH entry logic.
+- Trade-derived candles are built from executed prints, not from estimated candle volume.
 
-## Next development
-- Historical trade backfill and candle completeness tracking.
-- Footprint chart/volume profile visualization and configurable price grouping.
-- Additional validated CEX and perpetual DEX adapters.
-- Absorption detection based on actual trade flow plus a separately sourced order-book feed.
-- Settings persistence, watchlist, and performance optimization.
+## Remaining work
+- Additional validated CEX perpetual adapters (OKX, Bitget, Gate.io, MEXC) and more perpetual DEX adapters (dYdX, Paradex).
+- Longer historical backfill/pagination and explicit per-candle capture completeness.
+- Sequence-synchronized order-book reconstruction, heatmap/DOM aggregation and robust absorption confirmation.
+- Persistent settings/watchlists, expanded chart interactions and on-device performance profiling.
 
-## Build
-Open the latest successful **Android CI** run in GitHub Actions and download the `rebinance3-debug-apk` artifact. This is a debug APK, not a Play Store release.
+## Build and install
+1. Open the latest successful **Android CI** run in GitHub Actions.
+2. Download the `rebinance3-debug-apk` artifact and extract the ZIP.
+3. Install `app-debug.apk` on Android. You may need to allow installation from Chrome/Files.
+
+This is a debug APK, not a Play Store release. Live feeds require an internet connection.
