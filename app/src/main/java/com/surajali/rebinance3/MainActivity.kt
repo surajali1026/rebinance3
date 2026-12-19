@@ -127,8 +127,14 @@ private fun ReBinance3Screen() {
             book = null
             absorption = emptyList()
             totalTrades = 0
+            priceTick = 0.0
             status = "Loading recent trades"
             depthStatus = "Depth connecting"
+            symbolRules.loadPriceTick(clean) { result ->
+                mainHandler.post {
+                    if (symbol == clean) result.onSuccess { priceTick = it; refreshFootprint() }
+                }
+            }
             stream.disconnect()
             depthStream.disconnect()
             history.loadRecent(clean, 1000) { result ->
