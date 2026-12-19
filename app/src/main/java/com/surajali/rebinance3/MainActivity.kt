@@ -25,6 +25,7 @@ import com.surajali.rebinance3.data.AbsorptionSide
 import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
 import com.surajali.rebinance3.data.BinanceFuturesTradeStream
 import com.surajali.rebinance3.data.BinancePartialDepthStream
+import com.surajali.rebinance3.data.BinanceSymbolRulesClient
 import com.surajali.rebinance3.data.PartialOrderBook
 import com.surajali.rebinance3.footprint.CandleWindow
 import com.surajali.rebinance3.footprint.FootprintCandle
@@ -58,12 +59,14 @@ private fun ReBinance3Screen() {
         var timeframe by remember { mutableStateOf(60_000L) }
         var imbalance by remember { mutableStateOf(300.0) }
         var stackedLevels by remember { mutableStateOf(3) }
+        var priceTick by remember { mutableStateOf(0.0) }
         var candle by remember { mutableStateOf<FootprintCandle?>(null) }
         var totalTrades by remember { mutableStateOf(0) }
         var book by remember { mutableStateOf<PartialOrderBook?>(null) }
         var absorption by remember { mutableStateOf<List<AbsorptionCandidate>>(emptyList()) }
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
         val history = remember { BinanceFuturesHistoryClient() }
+        val symbolRules = remember { BinanceSymbolRulesClient() }
 
         fun refreshFootprint() {
             if (trades.isEmpty()) {
@@ -82,7 +85,7 @@ private fun ReBinance3Screen() {
                 symbol = symbol,
                 windows = windows,
                 trades = trades.toList(),
-                settings = FootprintSettings(imbalancePercent = imbalance, stackedLevels = stackedLevels)
+                settings = FootprintSettings(priceStep = priceTick, imbalancePercent = imbalance, stackedLevels = stackedLevels)
             ).candles.lastOrNull()
         }
 
@@ -188,7 +191,7 @@ private fun ReBinance3Screen() {
                         SmallChoice(label, timeframe == value) { timeframe = value; refreshFootprint() }
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("BINANCE USDⓈ-M", color = Muted, fontSize = 9.sp)
+                    Text(if (priceTick > 0.0) "TICK ${priceTick}" else "TICK —", color = Muted, fontSize = 9.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("IMB", color = Muted, fontSize = 10.sp)
@@ -276,7 +279,7 @@ private fun ReBinance3Screen() {
                         }
                     }
                 }
-                Text("POC = highest traded quote volume · diagonal ${imbalance.toInt()}% · stacked $stackedLevels", color = Muted, fontSize = 9.sp)
+                Text("POC = max traded volume · diagonal ${imbalance.toInt()}% · stacked $stackedLevels · tick ${if (priceTick > 0) priceTick else "loading"}", color = Muted, fontSize = 9.sp)
             }
         }
     }
