@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -210,6 +213,8 @@ private fun ReBinance3Screen() {
                         SmallChoice(value.toString(), stackedLevels == value) { stackedLevels = value; refreshFootprint() }
                     }
                 }
+                Text("EXECUTED-TRADE CANDLES", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                TradePrintChart(trades.toList(), timeframe)
                 Row(
                     Modifier.fillMaxWidth().background(Panel).padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -313,4 +318,54 @@ private fun format(value: Double): String = when {
     value >= 1_000_000 -> String.format(Locale.US, "%.2fM", value / 1_000_000)
     value >= 1_000 -> String.format(Locale.US, "%.2fK", value / 1_000)
     else -> String.format(Locale.US, "%.2f", value)
+}
+
+
+private data class TradePrintCandle(
+    val openTimeMs: Long,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double
+)
+
+@Composable
+private fun TradePrintChart(trades: List<FootprintTrade>, timeframe: Long) {
+    val bars = remember(trades, timeframe) {
+        trades.groupBy { (it.timestampMs / timeframe) * timeframe }
+            .toSortedMap()
+            .values
+            .mapNotNull { bucket ->
+                val ordered = bucket.sortedBy { it.timestampMs }
+                if (ordered.isEmpty()) null else TradePrintCandle(
+                    openTimeMs = ordered.first().timestampMs,
+                    open = ordered.first().price,
+                    high = ordered.maxOf { it.price },
+                    low = ordered.minOf { it.price },
+                    close = ordered.last().price
+                )
+            }.takeLast(36)
+    }
+    Canvas(Modifier.fillMaxWidth().height(142.dp).background(Panel)) {
+        if (bars.isEmpty()) return@Canvas
+        val minPrice = bars.minOf { it.low }
+        val maxPrice = bars.maxOf { it.high }
+        val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: (minPrice * 0.001).coerceAtLeast(0.01)
+        val slot = size.width / bars.size
+        val bodyWidth = (slot * 0.58f).coerceAtLeast(2.dp.toPx())
+        bars.forEachIndexed { index, bar ->
+            val x = slot * (index + 0.5f)
+            fun y(price: Double): Float = (size.height - ((price - minPrice) / range * size.height).toFloat()).coerceIn(0f, size.height)
+            val up = bar.close >= bar.open
+            val color = if (up) Green else Red
+            drawLine(color, Offset(x, y(bar.high)), Offset(x, y(bar.low)), strokeWidth = 1.4.dp.toPx())
+            val top = minOf(y(bar.open), y(bar.close))
+            val bottom = maxOf(y(bar.open), y(bar.close))
+            drawRect(
+                color = color,
+                topLeft = Offset(x - bodyWidth / 2f, top),
+                size = Size(bodyWidth, (bottom - top).coerceAtLeast(2.dp.toPx()))
+            )
+        }
+    }
 }
