@@ -29,6 +29,7 @@ import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
 import com.surajali.rebinance3.data.BinanceFuturesTradeStream
 import com.surajali.rebinance3.data.BinancePartialDepthStream
 import com.surajali.rebinance3.data.BinanceSymbolRulesClient
+import com.surajali.rebinance3.data.HyperliquidTradeStream
 import com.surajali.rebinance3.data.PartialOrderBook
 import com.surajali.rebinance3.footprint.CandleWindow
 import com.surajali.rebinance3.footprint.FootprintCandle
@@ -59,6 +60,7 @@ private fun ReBinance3Screen() {
         var inputSymbol by remember { mutableStateOf("BTCUSDT") }
         var status by remember { mutableStateOf("Connecting") }
         var depthStatus by remember { mutableStateOf("Depth connecting") }
+        var dexStatus by remember { mutableStateOf("Hyperliquid connecting") }
         var timeframe by remember { mutableStateOf(60_000L) }
         var imbalance by remember { mutableStateOf(300.0) }
         var stackedLevels by remember { mutableStateOf(3) }
@@ -148,6 +150,22 @@ private fun ReBinance3Screen() {
             )
         }
 
+        val dexStream = remember {
+            HyperliquidTradeStream(
+                onTrade = { trade ->
+                    mainHandler.post {
+                        if (trade.symbol.equals(symbol, true)) {
+                            trades.add(trade)
+                            if (trades.size > 12000) trades.removeRange(0, trades.size - 10000)
+                            refreshFootprint()
+                            book?.let { absorption = AbsorptionDetector.detect(trades.toList(), it) }
+                        }
+                    }
+                },
+                onStatus = { message -> mainHandler.post { dexStatus = message } }
+            )
+        }
+
         fun connectSymbol(next: String) {
             val clean = next.uppercase(Locale.US).filter { it.isLetterOrDigit() }.take(20)
             if (clean.isBlank()) return
@@ -160,6 +178,8 @@ private fun ReBinance3Screen() {
             priceTick = 0.0
             status = "Loading recent trades"
             depthStatus = "Depth connecting"
+            dexStream.disconnect()
+            dexStream.connect(clean)
             symbolRules.loadPriceTick(clean) { result ->
                 mainHandler.post {
                     if (symbol == clean) result.onSuccess { priceTick = it; refreshFootprint() }
@@ -191,6 +211,7 @@ private fun ReBinance3Screen() {
             onDispose {
                 stream.disconnect()
                 depthStream.disconnect()
+                dexStream.disconnect()
             }
         }
 
@@ -207,6 +228,7 @@ private fun ReBinance3Screen() {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(status, color = if (status.startsWith("LIVE")) Green else Color(0xFFFFB020), fontSize = 10.sp)
                         Text(depthStatus, color = if (depthStatus.contains("LIVE")) Green else Muted, fontSize = 9.sp)
+                        Text(dexStatus, color = if (dexStatus.contains("LIVE")) Green else Muted, fontSize = 9.sp)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
