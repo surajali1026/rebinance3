@@ -28,7 +28,8 @@ object AbsorptionDetector {
     ): List<AbsorptionCandidate> {
         val from = book.eventTimeMs - lookbackMs
         val recent = trades.filter {
-            it.symbol.equals(book.symbol, true) &&
+            it.venue == FuturesVenue.BINANCE &&
+                it.symbol.equals(book.symbol, true) &&
                 it.timestampMs in from..book.eventTimeMs &&
                 it.price.isFinite() && it.quoteQty.isFinite() && it.quoteQty > 0.0
         }
