@@ -65,6 +65,7 @@ private fun ReBinance3Screen() {
         var priceTick by remember { mutableStateOf(0.0) }
         var candle by remember { mutableStateOf<FootprintCandle?>(null) }
         var totalTrades by remember { mutableStateOf(0) }
+        var calculationScheduled by remember { mutableStateOf(false) }
         var book by remember { mutableStateOf<PartialOrderBook?>(null) }
         var absorption by remember { mutableStateOf<List<AbsorptionCandidate>>(emptyList()) }
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -77,19 +78,44 @@ private fun ReBinance3Screen() {
                 totalTrades = 0
                 return
             }
-            totalTrades = trades.size
-            val latestTime = trades.maxOf { it.timestampMs }
-            val end = (latestTime / timeframe) * timeframe
-            val windows = (19 downTo 0).map { offset ->
-                val start = end - offset * timeframe
-                CandleWindow(start, start + timeframe - 1)
-            }
-            candle = PureFootprintEngine.calculate(
-                symbol = symbol,
-                windows = windows,
-                trades = trades.toList(),
-                settings = FootprintSettings(priceStep = priceTick, imbalancePercent = imbalance, stackedLevels = stackedLevels)
-            ).candles.lastOrNull()
+            if (calculationScheduled) return
+            calculationScheduled = true
+            mainHandler.postDelayed({
+                val snapshot = trades.toList()
+                val symbolSnapshot = symbol
+                val timeframeSnapshot = timeframe
+                val tickSnapshot = priceTick
+                val imbalanceSnapshot = imbalance
+                val stackSnapshot = stackedLevels
+                Thread {
+                    val latestTime = snapshot.maxOf { it.timestampMs }
+                    val end = (latestTime / timeframeSnapshot) * timeframeSnapshot
+                    val windows = (19 downTo 0).map { offset ->
+                        val start = end - offset * timeframeSnapshot
+                        CandleWindow(start, start + timeframeSnapshot - 1)
+                    }
+                    val computed = PureFootprintEngine.calculate(
+                        symbol = symbolSnapshot,
+                        windows = windows,
+                        trades = snapshot,
+                        settings = FootprintSettings(
+                            priceStep = tickSnapshot,
+                            imbalancePercent = imbalanceSnapshot,
+                            stackedLevels = stackSnapshot
+                        )
+                    ).candles.lastOrNull()
+                    mainHandler.post {
+                        if (symbol == symbolSnapshot && timeframe == timeframeSnapshot) {
+                            candle = computed
+                            totalTrades = trades.size
+                        }
+                        calculationScheduled = false
+                        if (trades.size != snapshot.size || priceTick != tickSnapshot ||
+                            imbalance != imbalanceSnapshot || stackedLevels != stackSnapshot
+                        ) refreshFootprint()
+                    }
+                }.start()
+            }, 120L)
         }
 
         val stream = remember {
