@@ -20,12 +20,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.surajali.rebinance3.data.AbsorptionCandidate
+import com.surajali.rebinance3.data.AbsorptionSide
+import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
 import com.surajali.rebinance3.data.BinanceFuturesTradeStream
+import com.surajali.rebinance3.data.BinancePartialDepthStream
+import com.surajali.rebinance3.data.PartialOrderBook
 import com.surajali.rebinance3.footprint.CandleWindow
 import com.surajali.rebinance3.footprint.FootprintCandle
 import com.surajali.rebinance3.footprint.FootprintSettings
 import com.surajali.rebinance3.footprint.FootprintTrade
 import com.surajali.rebinance3.footprint.PureFootprintEngine
+import com.surajali.rebinance3.footprint.AbsorptionDetector
 import java.util.Locale
 
 private val Bg = Color(0xFF0B0E11)
@@ -48,10 +54,38 @@ private fun ReBinance3Screen() {
         var symbol by remember { mutableStateOf("BTCUSDT") }
         var inputSymbol by remember { mutableStateOf("BTCUSDT") }
         var status by remember { mutableStateOf("Connecting") }
+        var depthStatus by remember { mutableStateOf("Depth connecting") }
         var timeframe by remember { mutableStateOf(60_000L) }
+        var imbalance by remember { mutableStateOf(300.0) }
+        var stackedLevels by remember { mutableStateOf(3) }
         var candle by remember { mutableStateOf<FootprintCandle?>(null) }
         var totalTrades by remember { mutableStateOf(0) }
+        var book by remember { mutableStateOf<PartialOrderBook?>(null) }
+        var absorption by remember { mutableStateOf<List<AbsorptionCandidate>>(emptyList()) }
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
+        val history = remember { BinanceFuturesHistoryClient() }
+
+        fun refreshFootprint() {
+            if (trades.isEmpty()) {
+                candle = null
+                totalTrades = 0
+                return
+            }
+            totalTrades = trades.size
+            val latestTime = trades.maxOf { it.timestampMs }
+            val end = (latestTime / timeframe) * timeframe
+            val windows = (19 downTo 0).map { offset ->
+                val start = end - offset * timeframe
+                CandleWindow(start, start + timeframe - 1)
+            }
+            candle = PureFootprintEngine.calculate(
+                symbol = symbol,
+                windows = windows,
+                trades = trades.toList(),
+                settings = FootprintSettings(imbalancePercent = imbalance, stackedLevels = stackedLevels)
+            ).candles.lastOrNull()
+        }
+
         val stream = remember {
             BinanceFuturesTradeStream(
                 onTrade = { trade ->
@@ -59,40 +93,82 @@ private fun ReBinance3Screen() {
                         if (trade.symbol.equals(symbol, true)) {
                             trades.add(trade)
                             if (trades.size > 12000) trades.removeRange(0, trades.size - 10000)
-                            totalTrades = trades.size
-                            val duration = timeframe
-                            val end = (trade.timestampMs / duration) * duration
-                            val windows = (19 downTo 0).map { offset ->
-                                val start = end - offset * duration
-                                CandleWindow(start, start + duration - 1)
-                            }
-                            candle = PureFootprintEngine.calculate(
-                                symbol = symbol,
-                                windows = windows,
-                                trades = trades.toList(),
-                                settings = FootprintSettings(imbalancePercent = 300.0, stackedLevels = 3)
-                            ).candles.lastOrNull()
+                            refreshFootprint()
+                            book?.let { absorption = AbsorptionDetector.detect(trades.toList(), it) }
                         }
                     }
                 },
                 onStatus = { message -> mainHandler.post { status = message } }
             )
         }
-        DisposableEffect(Unit) {
-            stream.connect(symbol)
-            onDispose { stream.disconnect() }
+        val depthStream = remember {
+            BinancePartialDepthStream(
+                onBook = { nextBook ->
+                    mainHandler.post {
+                        if (nextBook.symbol.equals(symbol, true)) {
+                            book = nextBook
+                            absorption = AbsorptionDetector.detect(trades.toList(), nextBook)
+                        }
+                    }
+                },
+                onStatus = { message -> mainHandler.post { depthStatus = message } }
+            )
         }
+
+        fun connectSymbol(next: String) {
+            val clean = next.uppercase(Locale.US).filter { it.isLetterOrDigit() }.take(20)
+            if (clean.isBlank()) return
+            symbol = clean
+            trades.clear()
+            candle = null
+            book = null
+            absorption = emptyList()
+            totalTrades = 0
+            status = "Loading recent trades"
+            depthStatus = "Depth connecting"
+            stream.disconnect()
+            depthStream.disconnect()
+            history.loadRecent(clean, 1000) { result ->
+                mainHandler.post {
+                    result.onSuccess { historical ->
+                        if (symbol == clean) {
+                            trades.addAll(historical)
+                            if (trades.size > 12000) trades.removeRange(0, trades.size - 10000)
+                            refreshFootprint()
+                        }
+                    }.onFailure {
+                        if (symbol == clean) status = "History unavailable · live only"
+                    }
+                    if (symbol == clean) {
+                        stream.connect(clean)
+                        depthStream.connect(clean)
+                    }
+                }
+            }
+        }
+
+        DisposableEffect(Unit) {
+            connectSymbol(symbol)
+            onDispose {
+                stream.disconnect()
+                depthStream.disconnect()
+            }
+        }
+
         Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("REBINANCE3", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                         Text("PURE FUTURES FOOTPRINT", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(status, color = if (status.startsWith("LIVE")) Green else Color(0xFFFFB020), fontSize = 10.sp)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(status, color = if (status.startsWith("LIVE")) Green else Color(0xFFFFB020), fontSize = 10.sp)
+                        Text(depthStatus, color = if (depthStatus.contains("LIVE")) Green else Muted, fontSize = 9.sp)
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -103,35 +179,30 @@ private fun ReBinance3Screen() {
                         label = { Text("USD-M symbol") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters)
                     )
-                    Button(onClick = {
-                        val next = inputSymbol.trim()
-                        if (next.isNotBlank()) {
-                            stream.disconnect()
-                            symbol = next
-                            trades.clear()
-                            candle = null
-                            totalTrades = 0
-                            stream.connect(next)
-                        }
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
+                    Button(onClick = { connectSymbol(inputSymbol) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
                         Text("CONNECT", color = Bg, fontWeight = FontWeight.Bold)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf("1m" to 60_000L, "5m" to 300_000L, "15m" to 900_000L).forEach { (label, value) ->
-                        Button(
-                            onClick = { timeframe = value; candle = null },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (timeframe == value) Green else Panel,
-                                contentColor = if (timeframe == value) Bg else Color.White
-                            )
-                        ) { Text(label) }
+                        SmallChoice(label, timeframe == value) { timeframe = value; refreshFootprint() }
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("BINANCE USDⓈ-M", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                    Text("BINANCE USDⓈ-M", color = Muted, fontSize = 9.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("IMB", color = Muted, fontSize = 10.sp)
+                    listOf(200.0, 300.0, 500.0).forEach { value ->
+                        SmallChoice("${value.toInt()}%", imbalance == value) { imbalance = value; refreshFootprint() }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text("STACK", color = Muted, fontSize = 10.sp)
+                    listOf(2, 3, 4).forEach { value ->
+                        SmallChoice(value.toString(), stackedLevels == value) { stackedLevels = value; refreshFootprint() }
+                    }
                 }
                 Row(
-                    Modifier.fillMaxWidth().background(Panel).padding(12.dp),
+                    Modifier.fillMaxWidth().background(Panel).padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Metric("TRADES", totalTrades.toString(), Color.White)
@@ -139,11 +210,30 @@ private fun ReBinance3Screen() {
                     Metric("TOTAL VOL", format(candle?.totalQuoteQty ?: 0.0), Color.White)
                     Metric("POC", candle?.pocPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Color(0xFFFFD166))
                 }
-                Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text("PRICE", Modifier.weight(1.2f), color = Muted, fontSize = 10.sp)
-                    Text("BID · SELL", Modifier.weight(1f), color = Red, fontSize = 10.sp)
-                    Text("ASK · BUY", Modifier.weight(1f), color = Green, fontSize = 10.sp)
-                    Text("IMBALANCE", Modifier.weight(1f), color = Muted, fontSize = 10.sp)
+                book?.let { current ->
+                    Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("BID ${current.bestBid?.let { String.format(Locale.US, "%.2f", it.price) } ?: "—"}", color = Green, fontSize = 11.sp)
+                        Text("ASK ${current.bestAsk?.let { String.format(Locale.US, "%.2f", it.price) } ?: "—"}", color = Red, fontSize = 11.sp)
+                        Text("TOP 20 BOOK", color = Muted, fontSize = 9.sp)
+                    }
+                }
+                if (absorption.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().background(Panel).padding(8.dp)) {
+                        Text("POTENTIAL ABSORPTION · HEURISTIC", color = Color(0xFFFFD166), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        absorption.take(2).forEach { item ->
+                            Text(
+                                "${if (item.side == AbsorptionSide.BUYERS_ABSORBED) "BUYERS" else "SELLERS"} absorbed near ${String.format(Locale.US, "%.2f", item.price)} · flow ${format(item.aggressiveQuoteVolume)} / resting ${format(item.restingQuoteEstimate)}",
+                                color = Color.White,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 8.dp, vertical = 7.dp)) {
+                    Text("PRICE", Modifier.weight(1.2f), color = Muted, fontSize = 9.sp)
+                    Text("BID · SELL", Modifier.weight(1f), color = Red, fontSize = 9.sp)
+                    Text("ASK · BUY", Modifier.weight(1f), color = Green, fontSize = 9.sp)
+                    Text("IMBALANCE", Modifier.weight(1f), color = Muted, fontSize = 9.sp)
                 }
                 val rows = candle?.levels?.asReversed().orEmpty()
                 if (rows.isEmpty()) {
@@ -153,8 +243,8 @@ private fun ReBinance3Screen() {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("Waiting for executed futures trades", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Only Binance aggTrade prints are used. No OHLCV estimation.", color = Muted, fontSize = 12.sp)
-                        Text("Bybit excluded · No synthetic volume", color = Red, fontSize = 11.sp)
+                        Text("Historical backfill + live aggTrade. Depth uses Binance top 20.", color = Muted, fontSize = 11.sp)
+                        Text("No OHLCV estimation · Bybit excluded", color = Red, fontSize = 10.sp)
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -163,12 +253,12 @@ private fun ReBinance3Screen() {
                             val isStackedBuy = candle?.stackedBuy?.contains(level.price) == true
                             val isStackedSell = candle?.stackedSell?.contains(level.price) == true
                             Row(
-                                Modifier.fillMaxWidth().background(if (isPoc) Color(0xFF34301D) else Panel).padding(horizontal = 10.dp, vertical = 7.dp),
+                                Modifier.fillMaxWidth().background(if (isPoc) Color(0xFF34301D) else Panel).padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(String.format(Locale.US, "%.2f", level.price), Modifier.weight(1.2f), color = if (isPoc) Color(0xFFFFD166) else Color.White, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                                Text(format(level.bidQuoteQty), Modifier.weight(1f), color = Red, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                                Text(format(level.askQuoteQty), Modifier.weight(1f), color = Green, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                Text(String.format(Locale.US, "%.2f", level.price), Modifier.weight(1.2f), color = if (isPoc) Color(0xFFFFD166) else Color.White, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                Text(format(level.bidQuoteQty), Modifier.weight(1f), color = Red, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(format(level.askQuoteQty), Modifier.weight(1f), color = Green, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                                 val ratio = level.buyImbalancePercent ?: level.sellImbalancePercent
                                 Text(
                                     when {
@@ -179,24 +269,33 @@ private fun ReBinance3Screen() {
                                     },
                                     Modifier.weight(1f),
                                     color = when { isStackedBuy -> Green; isStackedSell -> Red; else -> Muted },
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = if (isStackedBuy || isStackedSell) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
                         }
                     }
                 }
-                Text("POC = highest traded quote volume · diagonal 300% · stacked 3 levels", color = Muted, fontSize = 10.sp)
+                Text("POC = highest traded quote volume · diagonal ${imbalance.toInt()}% · stacked $stackedLevels", color = Muted, fontSize = 9.sp)
             }
         }
     }
 }
 
 @Composable
+private fun SmallChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = if (selected) Green else Muted)
+    ) { Text(label, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) }
+}
+
+@Composable
 private fun Metric(label: String, value: String, color: Color) {
     Column {
-        Text(label, color = Muted, fontSize = 9.sp)
-        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text(label, color = Muted, fontSize = 8.sp)
+        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
