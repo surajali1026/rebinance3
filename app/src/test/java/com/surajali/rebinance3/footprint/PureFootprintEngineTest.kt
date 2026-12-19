@@ -53,8 +53,6 @@ class PureFootprintEngineTest {
         assertEquals(1, result.candles.single().levels.size)
         assertEquals(100.0, result.candles.single().levels.single().price, 0.0001)
     }
-}
-
 
     @Test
     fun diagonalImbalanceUsesExactExchangeTickAndNotNearestTradedPrice() {
@@ -91,3 +89,4 @@ class PureFootprintEngineTest {
         assertEquals(1, candle.levels.size)
         assertEquals(null, candle.levels.single().sellImbalancePercent)
     }
+}
