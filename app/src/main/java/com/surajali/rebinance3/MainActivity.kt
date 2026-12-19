@@ -110,7 +110,8 @@ private fun ReBinance3Screen() {
                             totalTrades = trades.size
                         }
                         calculationScheduled = false
-                        if (trades.size != snapshot.size || priceTick != tickSnapshot ||
+                        if (symbol != symbolSnapshot || timeframe != timeframeSnapshot ||
+                            trades.size != snapshot.size || priceTick != tickSnapshot ||
                             imbalance != imbalanceSnapshot || stackedLevels != stackSnapshot
                         ) refreshFootprint()
                     }
