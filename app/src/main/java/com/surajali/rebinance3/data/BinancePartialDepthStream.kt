@@ -20,6 +20,10 @@ data class PartialOrderBook(
     val bestAsk: BookLevel? get() = asks.minByOrNull { it.price }
 }
 
+/**
+ * Binance partial depth stream: top 20 price levels, not a sequence-synchronized
+ * full local order book. Do not use it as a complete depth reconstruction.
+ */
 class BinancePartialDepthStream(
     private val onBook: (PartialOrderBook) -> Unit,
     private val onStatus: (String) -> Unit
@@ -27,6 +31,7 @@ class BinancePartialDepthStream(
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     @Volatile private var socket: WebSocket? = null
     @Volatile private var generation = 0
+    @Volatile private var reconnectAttempt = 0
 
     @Synchronized fun connect(symbol: String) {
         generation++
@@ -40,8 +45,10 @@ class BinancePartialDepthStream(
             .build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (token == generation) onStatus("Depth LIVE · top 20")
-                else webSocket.cancel()
+                if (token == generation) {
+                    reconnectAttempt = 0
+                    onStatus("Depth LIVE · top 20")
+                } else webSocket.cancel()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -62,7 +69,15 @@ class BinancePartialDepthStream(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (token == generation) onStatus("Depth disconnected")
+                if (token == generation) {
+                    onStatus("Depth disconnected · reconnecting")
+                    reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(6)
+                    val waitMs = (1000L shl (reconnectAttempt - 1)).coerceAtMost(30000L)
+                    Thread {
+                        try { Thread.sleep(waitMs) } catch (_: InterruptedException) { }
+                        if (token == generation) connect(normalized)
+                    }.start()
+                }
             }
         })
     }
@@ -71,6 +86,7 @@ class BinancePartialDepthStream(
         generation++
         socket?.close(1000, "Depth stopped")
         socket = null
+        onStatus("Depth disconnected")
     }
 
     private fun parseLevels(array: JSONArray): List<BookLevel> = buildList {
