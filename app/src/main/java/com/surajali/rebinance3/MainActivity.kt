@@ -63,6 +63,7 @@ private fun ReBinance3Screen() {
             context.getSharedPreferences("rebinance3_settings", android.content.Context.MODE_PRIVATE)
         }
         val trades = remember { mutableStateListOf<FootprintTrade>() }
+        var selectedTab by remember { mutableStateOf("CHART") }
         var symbol by remember { mutableStateOf(preferences.getString("symbol", "BTCUSDT") ?: "BTCUSDT") }
         var inputSymbol by remember { mutableStateOf(symbol) }
         var watchlist by remember {
@@ -245,6 +246,15 @@ private fun ReBinance3Screen() {
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Row(Modifier.fillMaxWidth().background(Panel).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("WATCHLIST", "CHART", "ANALYSIS").forEach { tab ->
+                        TextButton(onClick = { selectedTab = tab }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(contentColor = if (selectedTab == tab) Green else Muted)) {
+                            Text(tab, fontSize = 11.sp, fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                if (selectedTab == "CHART") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("REBINANCE3", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
@@ -385,6 +395,42 @@ private fun ReBinance3Screen() {
                     }
                 }
                 Text("POC = max traded volume · diagonal ${imbalance.toInt()}% · stacked $stackedLevels · tick ${if (priceTick > 0) priceTick else "loading"}", color = Muted, fontSize = 9.sp)
+                } else if (selectedTab == "WATCHLIST") {
+                    Text("FUTURES WATCHLIST", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Binance USD-M perpetual · Bybit excluded", color = Muted, fontSize = 11.sp)
+                    Text("Recent symbols", color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(watchlist) { savedSymbol ->
+                            Row(Modifier.fillMaxWidth().background(Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(savedSymbol, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Tap to open live chart", color = Muted, fontSize = 10.sp)
+                                }
+                                TextButton(onClick = { connectSymbol(savedSymbol); selectedTab = "CHART" }) { Text("OPEN", color = Green) }
+                            }
+                        }
+                    }
+                    Text("TOP 200 / ALL / NEW / GAINERS / LOSERS, market cap, rank and 24h volume feed are not connected yet.", color = Color(0xFFFFD166), fontSize = 11.sp)
+                } else {
+                    Text("ORDER-FLOW ANALYSIS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("$symbol · ${timeframe / 60000}m · executed trades only", color = Muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth().background(Panel).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Metric("TRADES", totalTrades.toString(), Color.White)
+                        Metric("DELTA", format(candle?.deltaQuoteQty ?: 0.0), if ((candle?.deltaQuoteQty ?: 0.0) >= 0) Green else Red)
+                        Metric("QUOTE VOL", format(candle?.totalQuoteQty ?: 0.0), Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth().background(Panel).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Metric("POC", candle?.pocPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Color(0xFFFFD166))
+                        Metric("IMBALANCE", "${imbalance.toInt()}%", Green)
+                        Metric("STACKED", stackedLevels.toString(), Color.White)
+                    }
+                    Text("POTENTIAL ABSORPTION · HEURISTIC", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    if (absorption.isEmpty()) Text("No current candidate", color = Muted, fontSize = 11.sp)
+                    absorption.forEach { item ->
+                        Text("${item.side} near ${String.format(Locale.US, "%.2f", item.price)} · flow ${format(item.aggressiveQuoteVolume)} / visible depth ${format(item.restingQuoteEstimate)}", color = Color.White, fontSize = 11.sp)
+                    }
+                    Text("Venue data: Binance + Hyperliquid. Absorption is estimated from partial visible depth, not confirmed replenishment.", color = Muted, fontSize = 10.sp)
+                }
             }
         }
     }
