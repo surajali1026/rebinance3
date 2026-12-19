@@ -14,14 +14,15 @@ class BinanceFuturesTradeStream(
     private val onTrade: (FootprintTrade) -> Unit,
     private val onStatus: (String) -> Unit
 ) {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
-        .build()
+    private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     @Volatile private var socket: WebSocket? = null
     @Volatile private var stopped = false
+    @Volatile private var generation = 0
     @Volatile private var reconnectAttempt = 0
 
     @Synchronized fun connect(symbol: String) {
+        generation += 1
+        val connectionGeneration = generation
         stopped = false
         socket?.cancel()
         val normalized = symbol.lowercase().filter { it.isLetterOrDigit() }
@@ -30,16 +31,19 @@ class BinanceFuturesTradeStream(
             return
         }
         onStatus("Connecting")
-        val request = Request.Builder()
-            .url("wss://fstream.binance.com/ws/${normalized}@aggTrade")
-            .build()
+        val request = Request.Builder().url("wss://fstream.binance.com/ws/${normalized}@aggTrade").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (connectionGeneration != generation || stopped) {
+                    webSocket.cancel()
+                    return
+                }
                 reconnectAttempt = 0
                 onStatus("LIVE · Binance USDⓈ-M")
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (connectionGeneration != generation || stopped) return
                 try {
                     val json = JSONObject(text)
                     val price = json.getString("p").toDouble()
@@ -71,13 +75,13 @@ class BinanceFuturesTradeStream(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (!stopped) {
+                if (!stopped && connectionGeneration == generation) {
                     onStatus("Disconnected · reconnecting")
                     reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(6)
                     val delayMs = (1000L shl (reconnectAttempt - 1)).coerceAtMost(30000L)
                     Thread {
                         try { Thread.sleep(delayMs) } catch (_: InterruptedException) { }
-                        if (!stopped) connect(normalized)
+                        if (!stopped && connectionGeneration == generation) connect(normalized)
                     }.start()
                 }
             }
@@ -85,6 +89,7 @@ class BinanceFuturesTradeStream(
     }
 
     @Synchronized fun disconnect() {
+        generation += 1
         stopped = true
         socket?.close(1000, "User left chart")
         socket = null
