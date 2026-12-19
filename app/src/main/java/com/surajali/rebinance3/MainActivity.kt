@@ -297,6 +297,7 @@ private fun ReBinance3Screen() {
                 }
                 Text("EXECUTED-TRADE CANDLES", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 TradePrintChart(trades.toList(), timeframe)
+                DepthSnapshotChart(book)
                 Row(
                     Modifier.fillMaxWidth().background(Panel).padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -460,5 +461,44 @@ private fun TradePrintChart(trades: List<FootprintTrade>, timeframe: Long) {
                 size = Size(bodyWidth, (bottom - top).coerceAtLeast(2.dp.toPx()))
             )
         }
+    }
+}
+
+
+@Composable
+private fun DepthSnapshotChart(book: PartialOrderBook?) {
+    Text("VISIBLE TOP-20 DEPTH SNAPSHOT · BID / ASK", color = Muted, fontSize = 9.sp)
+    Canvas(Modifier.fillMaxWidth().height(76.dp).background(Panel)) {
+        val current = book ?: return@Canvas
+        val bidLevels = current.bids.sortedByDescending { it.price }.take(5)
+        val askLevels = current.asks.sortedBy { it.price }.take(5)
+        val maxQty = (bidLevels + askLevels).maxOfOrNull { it.quantity }
+            ?.takeIf { it > 0.0 } ?: return@Canvas
+        val center = size.width / 2f
+        val rowHeight = size.height / 5f
+        val halfWidth = size.width * 0.44f
+        for (index in 0 until 5) {
+            val top = index * rowHeight + rowHeight * 0.12f
+            val barHeight = rowHeight * 0.68f
+            val bidQty = bidLevels.getOrNull(index)?.quantity ?: 0.0
+            val askQty = askLevels.getOrNull(index)?.quantity ?: 0.0
+            val bidWidth = (bidQty / maxQty * halfWidth).toFloat()
+            val askWidth = (askQty / maxQty * halfWidth).toFloat()
+            if (bidWidth > 0f) {
+                drawRect(
+                    color = Green.copy(alpha = 0.78f),
+                    topLeft = Offset(center - bidWidth, top),
+                    size = Size(bidWidth, barHeight)
+                )
+            }
+            if (askWidth > 0f) {
+                drawRect(
+                    color = Red.copy(alpha = 0.78f),
+                    topLeft = Offset(center, top),
+                    size = Size(askWidth, barHeight)
+                )
+            }
+        }
+        drawLine(Muted.copy(alpha = 0.6f), Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
     }
 }
