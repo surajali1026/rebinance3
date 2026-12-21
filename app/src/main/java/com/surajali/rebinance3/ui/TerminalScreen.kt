@@ -64,7 +64,7 @@ fun TerminalScreen() {
     val appContext = LocalContext.current
     val prefs = remember(appContext) { appContext.getSharedPreferences("terminal_preferences", Context.MODE_PRIVATE) }
     val client = remember { OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build() }
-    var tab by remember { mutableStateOf("LAST / MARK") }
+    var tab by remember { mutableStateOf("CHART") }
     var symbol by remember { mutableStateOf("BTCUSDT") }
     var symbolInput by remember { mutableStateOf("BTCUSDT") }
     var interval by remember { mutableStateOf("1m") }
@@ -72,6 +72,7 @@ fun TerminalScreen() {
     var klines by remember { mutableStateOf<List<Kline>>(emptyList()) }
     var feedState by remember { mutableStateOf("Connecting Binance Futures…") }
     var showSettings by remember { mutableStateOf(false) }
+    var showFootprint by remember { mutableStateOf(true) }
     var showSymbolEditor by remember { mutableStateOf(false) }
     var watchlist by remember(prefs) { mutableStateOf(prefs.getStringSet("watchlist", null)?.toList() ?: listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")) }
     var selectedVenues by remember(prefs) { mutableStateOf(prefs.getStringSet("selected_venues", null)?.toSet() ?: setOf("BINANCE", "OKX", "BITGET", "GATE", "MEXC", "HYPERLIQUID", "DYDX", "GMX", "JUPITER", "PARADEX")) }
@@ -103,8 +104,8 @@ fun TerminalScreen() {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val historyClient = remember { BinanceFuturesHistoryClient() }
 
-    DisposableEffect(tab, symbol, selectedVenues, venueScope) {
-        if (tab == "FOOTPRINT") {
+    DisposableEffect(tab, showFootprint, symbol, selectedVenues, venueScope) {
+        if (tab == "CHART" && showFootprint) {
             val binanceEnabled = venueScope == "ALL" || "BINANCE" in selectedVenues
             val hyperEnabled = venueScope == "ALL" || "HYPERLIQUID" in selectedVenues
             val binance = if (binanceEnabled) BinanceFuturesTradeStream(
@@ -126,8 +127,8 @@ fun TerminalScreen() {
         } else onDispose { }
     }
 
-    LaunchedEffect(tab) {
-        if (tab == "FOOTPRINT") {
+    LaunchedEffect(tab, showFootprint) {
+        if (tab == "CHART" && showFootprint) {
             while (true) {
                 delay(250)
                 val batch = synchronized(pendingTrades) { pendingTrades.toList().also { pendingTrades.clear() } }
@@ -136,8 +137,8 @@ fun TerminalScreen() {
         }
     }
 
-    LaunchedEffect(tab, symbol, venueScope, selectedVenues) {
-        if (tab == "FOOTPRINT" && (venueScope == "ALL" || "BINANCE" in selectedVenues)) {
+    LaunchedEffect(tab, showFootprint, symbol, venueScope, selectedVenues) {
+        if (tab == "CHART" && showFootprint && (venueScope == "ALL" || "BINANCE" in selectedVenues)) {
             historyStatus = "Loading recent Binance executions…"
             historyClient.loadRecent(symbol, 5000) { result -> mainHandler.post {
                 result.onSuccess { rows ->
@@ -165,8 +166,9 @@ fun TerminalScreen() {
         while (true) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val endpoint = if (priceSource == "MARK") "markPriceKlines" else "klines"
-                    val url = "https://fapi.binance.com/fapi/v1/$endpoint?symbol=$symbol&interval=$interval&limit=100"
+                    val endpoint = when (priceSource) { "MARK" -> "markPriceKlines"; "INDEX" -> "indexPriceKlines"; else -> "klines" }
+                    val key = if (priceSource == "INDEX") "pair" else "symbol"
+                    val url = "https://fapi.binance.com/fapi/v1/$endpoint?$key=$symbol&interval=$interval&limit=100"
                     val request = Request.Builder().url(url).get().build()
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) error("HTTP ${response.code}")
@@ -194,7 +196,7 @@ fun TerminalScreen() {
             Column(Modifier.fillMaxSize()) {
                 TopHeader(feedState)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("LAST / MARK", "WATCHLIST", "FOOTPRINT").forEach { item ->
+                    listOf("WATCHLIST", "CHART", "ANALYSIS").forEach { item ->
                         val active = tab == item
                         Box(Modifier.weight(1f).background(if (active) Panel2 else Bg, RoundedCornerShape(9.dp))
                             .border(1.dp, if (active) Green.copy(alpha = .55f) else Panel2, RoundedCornerShape(9.dp))
@@ -204,20 +206,25 @@ fun TerminalScreen() {
                     }
                 }
                 when (tab) {
-                    "LAST / MARK" -> ChartTab(
-                        symbol, symbolInput, { symbolInput = it.uppercase(Locale.US).filter(Char::isLetterOrDigit).take(20) },
-                        { showSymbolEditor = true }, interval, { interval = it }, priceSource, { priceSource = it },
-                        klines, feedState
-                    )
-                    "WATCHLIST" -> WatchlistTab(watchlist, { watchlist = it }, { symbol = it; symbolInput = it; tab = "LAST / MARK" })
-                    else -> FootprintTab(
-                        symbol, venueScope, { venueScope = it }, selectedVenues, { selectedVenues = it },
-                        footprintMode, { footprintMode = it }, volumeUnit, { volumeUnit = it },
-                        imbalance, { imbalance = it }, stacked, { stacked = it },
-                        showPoc, { showPoc = it }, showValueArea, { showValueArea = it },
-                        showCvd, { showCvd = it }, showDelta, { showDelta = it },
-                        { showSettings = true }, footprintResult, footprintFeedStatus, historyStatus, interval, domBook, domStatus
-                    )
+                    "WATCHLIST" -> WatchlistTab(watchlist, { watchlist = it }, { symbol = it; symbolInput = it; tab = "CHART" })
+                    "CHART" -> {
+                        ChartTab(
+                            symbol, symbolInput, { symbolInput = it.uppercase(Locale.US).filter(Char::isLetterOrDigit).take(20) },
+                            { showSymbolEditor = true }, interval, { interval = it }, priceSource, { priceSource = it },
+                            klines, feedState, showFootprint, { showFootprint = it }, { showSettings = true },
+                            Modifier.weight(if (showFootprint) 0.52f else 1f)
+                        )
+                        if (showFootprint) FootprintTab(
+                            symbol, venueScope, { venueScope = it }, selectedVenues, { selectedVenues = it },
+                            footprintMode, { footprintMode = it }, volumeUnit, { volumeUnit = it },
+                            imbalance, { imbalance = it }, stacked, { stacked = it },
+                            showPoc, { showPoc = it }, showValueArea, { showValueArea = it },
+                            showCvd, { showCvd = it }, showDelta, { showDelta = it },
+                            { showSettings = true }, footprintResult, footprintFeedStatus, historyStatus, interval, domBook, domStatus,
+                            Modifier.weight(0.48f)
+                        )
+                    }
+                    else -> CandleAnalysisTab(symbol, interval, priceSource, klines)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -265,9 +272,10 @@ private fun TopHeader(status: String) {
 private fun ChartTab(
     symbol: String, symbolInput: String, onSymbolInput: (String) -> Unit, onEditSymbol: () -> Unit,
     interval: String, onInterval: (String) -> Unit, source: String, onSource: (String) -> Unit,
-    bars: List<Kline>, status: String
+    bars: List<Kline>, status: String, footprintEnabled: Boolean, onFootprint: (Boolean) -> Unit,
+    onFootprintSettings: () -> Unit, modifier: Modifier = Modifier
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(symbol, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -276,7 +284,7 @@ private fun ChartTab(
             TextButton(onClick = onEditSymbol) { Text("CHANGE", color = Green, fontSize = 10.sp) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("LAST", "MARK").forEach { choice -> Choice(choice, source == choice) { onSource(choice) } }
+            listOf("LAST", "MARK", "INDEX").forEach { choice -> Choice(choice, source == choice) { onSource(choice) } }
             Spacer(Modifier.width(8.dp))
             listOf("1m", "3m", "5m", "15m", "1h", "4h", "1d").forEach { choice -> Choice(choice, interval == choice) { onInterval(choice) } }
         }
@@ -292,6 +300,11 @@ private fun ChartTab(
                     Text(String.format(Locale.US, "%,.2f", latest.volume), color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingToggle("FOOTPRINT INDICATOR", footprintEnabled, onFootprint)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onFootprintSettings) { Text("EXCHANGE / SETTINGS", color = Green, fontSize = 9.sp) }
         }
         Text("CANDLE CHART · PINCH TO ZOOM · DRAG TO PAN", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         BinanceCandleChart(bars, Modifier.fillMaxWidth().weight(1f))
@@ -385,22 +398,15 @@ private fun FootprintTab(
     poc: Boolean, onPoc: (Boolean) -> Unit, va: Boolean, onVa: (Boolean) -> Unit,
     cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit, onSettings: () -> Unit,
     result: com.surajali.rebinance3.footprint.FootprintResult, feedStatus: String, historyStatus: String, interval: String,
-    domBook: PartialOrderBook?, domStatus: String
+    domBook: PartialOrderBook?, domStatus: String, modifier: Modifier = Modifier
 ) {
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("FOOTPRINT", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("$symbol · CEX + DEX EXECUTED TRADES", color = Muted, fontSize = 9.sp)
+                Text("FOOTPRINT · $symbol", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("MULTI-EXCHANGE EXECUTED TRADES", color = Muted, fontSize = 8.sp)
             }
             TextButton(onClick = onSettings) { Text("⚙ SETTINGS", color = Green, fontWeight = FontWeight.Bold) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Choice("ALL VENUES", scope == "ALL") { onScope("ALL") }
-            Choice("CUSTOM", scope == "CUSTOM") { onScope("CUSTOM") }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            venueList.forEach { v -> Choice(if (v.ready) v.id else "${v.id} · SOON", v.id in venues) { onVenues(if (v.id in venues) venues - v.id else venues + v.id) } }
         }
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column { Text("MODE", color = Muted, fontSize = 8.sp); Text(mode, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
@@ -572,9 +578,19 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 private val venueList = listOf(
-    VenueOption("BINANCE", "Binance Futures", false, true), VenueOption("OKX", "OKX Perpetual", false, false),
-    VenueOption("BITGET", "Bitget Futures", false, false), VenueOption("GATE", "Gate.io Futures", false, false),
-    VenueOption("MEXC", "MEXC Futures", false, false), VenueOption("COINBASE_INTL", "Coinbase International", false, false),
-    VenueOption("HYPERLIQUID", "Hyperliquid", true, true), VenueOption("DYDX", "dYdX", true, false),
-    VenueOption("GMX", "GMX", true, false), VenueOption("JUPITER", "Jupiter Perps", true, false), VenueOption("PARADEX", "Paradex", true, false)
+    VenueOption("BINANCE", "Binance USD-M", false, true),
+    VenueOption("OKX", "OKX Perpetual", false, false), VenueOption("BITGET", "Bitget Futures", false, false),
+    VenueOption("HYPERLIQUID", "Hyperliquid", true, true), VenueOption("GATE", "Gate Futures", false, false),
+    VenueOption("LIGHTER", "Lighter", true, false), VenueOption("BINGX", "BingX Perpetual", false, false),
+    VenueOption("KRAKEN", "Kraken Futures", false, false), VenueOption("HTX", "HTX Futures", false, false),
+    VenueOption("BITFINEX", "Bitfinex", false, false), VenueOption("ASTER", "Aster", true, false),
+    VenueOption("DERIBIT", "Deribit", false, false), VenueOption("COINBASE", "Coinbase International", false, false),
+    VenueOption("BITSTAMP", "Bitstamp", false, false), VenueOption("BLOFIN", "BloFin", false, false),
+    VenueOption("BITUNIX", "Bitunix", false, false), VenueOption("UPBIT", "Upbit", false, false),
+    VenueOption("BITHUMB", "Bithumb", false, false), VenueOption("KUCOIN", "KuCoin Futures", false, false),
+    VenueOption("CRYPTOCOM", "Crypto.com", false, false), VenueOption("HASHKEY", "HashKey", false, false),
+    VenueOption("MEXC", "MEXC Futures", false, false), VenueOption("WOOFI", "WOOFi Pro", true, false),
+    VenueOption("NADO", "Nado", true, false), VenueOption("POLONIEX", "Poloniex", false, false),
+    VenueOption("DYDX", "dYdX", true, false), VenueOption("GMX", "GMX", true, false),
+    VenueOption("JUPITER", "Jupiter Perps", true, false), VenueOption("PARADEX", "Paradex", true, false)
 )
