@@ -533,7 +533,8 @@ private fun FootprintSettingsDialog(
                 item { SettingGroup("HISTORY & DOM") {
                     listOf("1 HOUR", "6 HOURS", "24 HOURS", "7 DAYS").forEach { Choice(it, historyDepth == it) { onHistory(it) } }
                     Text("DOM depth", color = Muted, fontSize = 10.sp)
-                    listOf("10", "20", "50", "100").forEach { Choice(it, domDepth == it) { onDomDepth(it) } }
+                    listOf("10", "20").forEach { Choice(it, domDepth == it) { onDomDepth(it) } }
+                    Text("Binance partial-depth stream supports at most 20 levels per side.", color = Gold, fontSize = 8.sp)
                     Text("DOM layout", color = Muted, fontSize = 10.sp)
                     listOf("PER EXCHANGE", "COMBINED VIEW").forEach { Choice(it, domRows == it) { onDomRows(it) } }
                     Text("DOM stays exchange-separated by default. Combined view is a visual comparison only.", color = Gold, fontSize = 9.sp)
