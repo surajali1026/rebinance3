@@ -182,7 +182,7 @@ fun TerminalScreen() {
                     }
                 }
             }
-            result.onSuccess { klines = it; feedState = "BINANCE USD-M · REST REFRESH" }
+            result.onSuccess { klines = it; feedState = "BINANCE USD-M · $priceSource CANDLES" }
                 .onFailure { feedState = "Binance feed unavailable · ${it.message ?: "retrying"}" }
             delay(2500)
         }
@@ -296,7 +296,7 @@ private fun ChartTab(
                     Text(String.format(Locale.US, "%,.2f", latest.close), color = if (latest.close >= latest.open) Green else Red, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("24H WINDOW VOLUME", color = Muted, fontSize = 8.sp)
+                    Text("BAR VOLUME", color = Muted, fontSize = 8.sp)
                     Text(String.format(Locale.US, "%,.2f", latest.volume), color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -310,7 +310,7 @@ private fun ChartTab(
         BinanceCandleChart(bars, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(status, color = if (status.contains("LIVE")) Green else Gold, fontSize = 9.sp)
-            Text("SOURCE: BINANCE FUTURES", color = Muted, fontSize = 9.sp)
+            Text("SOURCE: BINANCE ${source} PRICE", color = Muted, fontSize = 9.sp)
         }
     }
 }
@@ -386,6 +386,92 @@ private fun WatchlistTab(items: List<String>, onItems: (List<String>) -> Unit, o
                     TextButton(onClick = { onItems(items - item) }) { Text("×", color = Red) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CandleAnalysisTab(symbol: String, interval: String, source: String, bars: List<Kline>) {
+    val last = bars.lastOrNull()
+    val previous = bars.getOrNull(bars.lastIndex - 1)
+    val averageVolume = bars.takeLast(20).map { it.volume }.average().takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+    val range = last?.let { it.high - it.low } ?: 0.0
+    val body = last?.let { kotlin.math.abs(it.close - it.open) } ?: 0.0
+    val upperWick = last?.let { it.high - maxOf(it.open, it.close) } ?: 0.0
+    val lowerWick = last?.let { minOf(it.open, it.close) - it.low } ?: 0.0
+    val change = if (last != null && previous != null && previous.close != 0.0) (last.close - previous.close) / previous.close * 100.0 else 0.0
+    val bodyShare = if (range > 0.0) body / range * 100.0 else 0.0
+    val upperShare = if (range > 0.0) upperWick / range * 100.0 else 0.0
+    val lowerShare = if (range > 0.0) lowerWick / range * 100.0 else 0.0
+    val candleName = when {
+        last == null -> "Waiting for candle data"
+        range <= 0.0 -> "Flat / no range"
+        bodyShare < 10.0 -> "Small-body / indecision candle"
+        upperShare > 55.0 && upperWick > body -> "Long upper rejection wick"
+        lowerShare > 55.0 && lowerWick > body -> "Long lower rejection wick"
+        last.close > last.open && bodyShare >= 65.0 -> "Strong bullish body"
+        last.close < last.open && bodyShare >= 65.0 -> "Strong bearish body"
+        last.close > last.open -> "Bullish candle"
+        else -> "Bearish candle"
+    }
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Text("CANDLE ANALYSIS", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("$symbol · $interval · BINANCE $source PRICE", color = Muted, fontSize = 9.sp)
+        }
+        if (last == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Waiting for $source candle data…", color = Muted, fontSize = 11.sp)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(candleName, color = if (last.close >= last.open) Green else Red, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Last close  " + String.format(Locale.US, "%,.4f", last.close), color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("Change vs previous close  " + String.format(Locale.US, "%+.3f%%", change), color = if (change >= 0) Green else Red, fontSize = 10.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AnalysisMetric("OPEN", last.open, Modifier.weight(1f))
+                AnalysisMetric("HIGH", last.high, Modifier.weight(1f))
+                AnalysisMetric("LOW", last.low, Modifier.weight(1f))
+                AnalysisMetric("CLOSE", last.close, Modifier.weight(1f))
+            }
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("CANDLE STRUCTURE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                AnalysisBar("Body", bodyShare, Green)
+                AnalysisBar("Upper wick", upperShare, Red)
+                AnalysisBar("Lower wick", lowerShare, Green)
+                Text("Range: " + String.format(Locale.US, "%,.4f", range), color = TextMain, fontSize = 10.sp)
+            }
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("VOLUME CONTEXT", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Current bar: " + String.format(Locale.US, "%,.2f", last.volume), color = TextMain, fontSize = 12.sp)
+                Text("20-bar average: " + String.format(Locale.US, "%,.2f", averageVolume), color = Muted, fontSize = 10.sp)
+                val relative = if (averageVolume > 0) last.volume / averageVolume else 0.0
+                Text(if (averageVolume > 0) String.format(Locale.US, "%.2fx average volume", relative) else "Average volume unavailable",
+                    color = if (relative >= 1.5) Gold else Muted, fontSize = 10.sp)
+            }
+            Text("Descriptive candle statistics only — not an entry signal.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun AnalysisMetric(label: String, value: Double, modifier: Modifier = Modifier) {
+    Column(modifier.background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
+        Text(label, color = Muted, fontSize = 8.sp)
+        Text(String.format(Locale.US, "%.2f", value), color = TextMain, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun AnalysisBar(label: String, percent: Double, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = TextMain, fontSize = 9.sp)
+            Text(String.format(Locale.US, "%.1f%%", percent), color = Muted, fontSize = 9.sp)
+        }
+        Box(Modifier.fillMaxWidth().height(6.dp).background(Panel2, RoundedCornerShape(4.dp))) {
+            Box(Modifier.fillMaxWidth((percent / 100.0).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(color, RoundedCornerShape(4.dp)))
         }
     }
 }
@@ -512,8 +598,9 @@ private fun FootprintSettingsDialog(
     AlertDialog(onDismissRequest = onClose, title = { Text("FOOTPRINT SETTINGS · A TO Z") },
         text = {
             LazyColumn(Modifier.heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                item { SettingGroup("DATA SCOPE") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Choice("ALL CEX + DEX", venueScope == "ALL") { onScope("ALL") }; Choice("CUSTOM", venueScope == "CUSTOM") { onScope("CUSTOM") } }
+                item { SettingGroup("FOOTPRINT EXCHANGES · CEX + DEX") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Choice("ALL EXCHANGES", venueScope == "ALL") { onScope("ALL") }; Choice("CUSTOM", venueScope == "CUSTOM") { onScope("CUSTOM") } }
+                    Text("Live adapters: Binance and Hyperliquid. Other exchanges are selectable placeholders until their real trade streams are implemented.", color = Gold, fontSize = 8.sp)
                     venueList.forEach { v -> SettingToggle(v.label + if (v.ready) " · LIVE ADAPTER" else " · PLANNED", v.id in selectedVenues, { onVenues(if (v.id in selectedVenues) selectedVenues - v.id else selectedVenues + v.id) }) }
                 } }
                 item { SettingGroup("FOOTPRINT TYPE") { listOf("BID × ASK", "DELTA", "VOLUME", "LADDER", "CLUSTER").forEach { Choice(it, mode == it) { onMode(it) } } } }
