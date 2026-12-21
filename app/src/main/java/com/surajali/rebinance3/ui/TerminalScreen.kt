@@ -287,7 +287,7 @@ private fun FootprintTab(
     mode: String, onMode: (String) -> Unit, unit: String, onUnit: (String) -> Unit,
     imbalance: Float, onImbalance: (Float) -> Unit, stacked: Int, onStacked: (Int) -> Unit,
     poc: Boolean, onPoc: (Boolean) -> Unit, va: Boolean, onVa: (Boolean) -> Unit,
-    cvd: Boolean, onCvd: (Boolean) -> Unit, onSettings: () -> Unit
+    cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit, onSettings: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -312,7 +312,7 @@ private fun FootprintTab(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp)) {
             Text("FOOTPRINT DISPLAY OPTIONS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SettingToggle("POC", poc, onPoc); SettingToggle("VALUE AREA", va, onVa); SettingToggle("CVD", cvd, onCvd)
+                SettingToggle("POC", poc, onPoc); SettingToggle("VALUE AREA", va, onVa); SettingToggle("CVD", cvd, onCvd); SettingToggle("DELTA", delta, onDelta)
             }
             Text("STACKED IMBALANCE: $stacked LEVELS", color = TextMain, fontSize = 10.sp)
             Slider(stacked.toFloat(), { onStacked(it.toInt().coerceIn(2, 8)) }, valueRange = 2f..8f, steps = 5)
@@ -385,8 +385,9 @@ private fun FootprintSettingsDialog(
 
 @Composable
 private fun SettingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(title, color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        content()
     }
 }
 
