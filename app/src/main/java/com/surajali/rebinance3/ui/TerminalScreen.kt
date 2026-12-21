@@ -174,8 +174,8 @@ private fun TopHeader(status: String) {
             Text("CEX + DEX ORDER FLOW", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("●", color = if (status.contains("LIVE")) Green else Gold, fontSize = 10.sp)
-            Text(if (status.contains("LIVE")) "BINANCE LIVE" else "CONNECTING", color = Muted, fontSize = 8.sp)
+            Text("●", color = if (status.contains("REST REFRESH")) Green else Gold, fontSize = 10.sp)
+            Text(if (status.contains("REST REFRESH")) "BINANCE REST DATA" else "CONNECTING", color = Muted, fontSize = 8.sp)
         }
     }
 }
