@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,7 @@ fun TerminalScreen() {
                     }
                 }
             }
-            result.onSuccess { klines = it; feedState = "BINANCE USD-M · LIVE REST REFRESH" }
+            result.onSuccess { klines = it; feedState = "BINANCE USD-M · REST REFRESH" }
                 .onFailure { feedState = "Binance feed unavailable · ${it.message ?: "retrying"}" }
             delay(2500)
         }
@@ -201,7 +202,7 @@ private fun ChartTab(
             val latest = bars.last()
             Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("LAST TRADED CLOSE", color = Muted, fontSize = 8.sp)
+                    Text("$source PRICE · LATEST BAR CLOSE", color = Muted, fontSize = 8.sp)
                     Text(String.format(Locale.US, "%,.2f", latest.close), color = if (latest.close >= latest.open) Green else Red, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -210,7 +211,7 @@ private fun ChartTab(
                 }
             }
         }
-        Text("CANDLE CHART · PINCH / PAN READY", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text("CANDLE CHART · PINCH TO ZOOM · DRAG TO PAN", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         BinanceCandleChart(bars, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(status, color = if (status.contains("LIVE")) Green else Gold, fontSize = 9.sp)
@@ -221,8 +222,21 @@ private fun ChartTab(
 
 @Composable
 private fun BinanceCandleChart(bars: List<Kline>, modifier: Modifier = Modifier) {
-    Canvas(modifier.background(Bg)) {
-        val visible = bars.takeLast(80)
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    Canvas(
+        modifier.background(Bg).pointerInput(bars.size) {
+            detectTransformGestures { _, pan, zoomChange, _ ->
+                zoom = (zoom * zoomChange).coerceIn(0.5f, 5f)
+                panX = (panX + pan.x).coerceIn(-size.width * 0.8f, size.width * 0.8f)
+            }
+        }
+    ) {
+        if (bars.isEmpty()) return@Canvas
+        val count = (80f / zoom).toInt().coerceIn(12, 100)
+        val end = (bars.size + (panX / (size.width / count)).toInt()).coerceIn(1, bars.size)
+        val start = (end - count).coerceAtLeast(0)
+        val visible = bars.subList(start, end)
         if (visible.isEmpty()) return@Canvas
         val minP = visible.minOf { it.low }
         val maxP = visible.maxOf { it.high }
