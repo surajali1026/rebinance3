@@ -208,8 +208,7 @@ fun TerminalScreen() {
                             Modifier.weight(if (showFootprint) 0.52f else 1f)
                         )
                         if (showFootprint) FootprintTab(
-                            symbol, venueScope, { venueScope = it }, selectedVenues, { selectedVenues = it },
-                            footprintMode, { footprintMode = it }, volumeUnit, { volumeUnit = it },
+                            symbol, footprintMode, { footprintMode = it }, volumeUnit, { volumeUnit = it },
                             imbalance, { imbalance = it }, stacked, { stacked = it },
                             showPoc, { showPoc = it }, showValueArea, { showValueArea = it },
                             showCvd, { showCvd = it }, showDelta, { showDelta = it },
