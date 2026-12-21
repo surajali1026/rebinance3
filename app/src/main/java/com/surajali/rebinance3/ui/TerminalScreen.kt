@@ -435,6 +435,26 @@ private fun FootprintTab(
                         Text("ASK  " + String.format(Locale.US, "%.4f", domBook.bestAsk?.price ?: 0.0), color = Red, fontSize = 9.sp)
                         Text(domBook.bids.size.toString() + "/" + domBook.asks.size + " levels", color = Muted, fontSize = 8.sp)
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("BIDS · PRICE / QTY", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            domBook.bids.sortedByDescending { it.price }.take(5).forEach { level ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(String.format(Locale.US, "%.2f", level.price), color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                    Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
+                                }
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("ASKS · PRICE / QTY", color = Red, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            domBook.asks.sortedBy { it.price }.take(5).forEach { level ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(String.format(Locale.US, "%.2f", level.price), color = Red, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                    Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
+                                }
+                            }
+                        }
+                    }
                 }
                 Text("Snapshot only — not a sequence-synchronized full order book.", color = Gold, fontSize = 7.sp)
             }
