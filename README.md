@@ -20,14 +20,14 @@ The selector includes the CEX and DEX venues listed in Tradoor's public venue ca
 - Binance Futures and Hyperliquid live public trade streams.
 - Binance recent aggregate-trade history (bounded to 5,000 records).
 - Footprint aggregation uses executed trades and deduplicates by venue + native symbol + native trade ID.
-- Binance DOM is a partial top-20 snapshot. It is **not** a sequence-synchronized full order book.
+- DOM / order-book depth is intentionally not included; the chart panel is focused on executed-trade footprint.
 - Watchlist and selected footprint venues persist locally.
 - Native Android / Kotlin / Jetpack Compose; no web/PWA wrapper.
 
 ## Venue roadmap
 | Venue | Type | State |
 |---|---|---|
-| Binance USD-M | CEX | Live trade adapter; Last/Mark/Index candles; partial top-20 DOM |
+| Binance USD-M | CEX | Live trade adapter; Last/Mark/Index candles; footprint executions |
 | Hyperliquid | DEX | Live public trade adapter |
 | OKX, Bitget, Gate, MEXC | CEX | Planned adapters |
 | BingX, Kraken, HTX, Bitfinex, Deribit | CEX | Planned adapters |
@@ -42,8 +42,8 @@ A venue appearing in the selector is not proof of a live feed. Only connected, s
 - Deduplicate by venue + native instrument + native trade ID.
 - Handle inverse contracts and contract multipliers explicitly before enabling a venue.
 - Track per-venue gaps and historical coverage; missing trades are not zero volume.
-- Keep DOM books separate per venue.
-- CEX + DEX totals are indicative cross-venue analytics, not immediately fillable liquidity.
+- Keep executed-trade footprint data separate by venue before optional aggregation.
+- CEX + DEX executed-trade totals are indicative cross-venue analytics, not immediately fillable liquidity.
 
 ## Build
 Open in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions runs unit tests and assembles a debug APK.
