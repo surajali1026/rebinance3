@@ -1,5 +1,6 @@
 package com.surajali.rebinance3.ui
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -48,6 +50,8 @@ private data class VenueOption(val id: String, val label: String, val dex: Boole
 
 @Composable
 fun TerminalScreen() {
+    val appContext = LocalContext.current
+    val prefs = remember(appContext) { appContext.getSharedPreferences("terminal_preferences", Context.MODE_PRIVATE) }
     val client = remember { OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build() }
     var tab by remember { mutableStateOf("LAST / MARK") }
     var symbol by remember { mutableStateOf("BTCUSDT") }
@@ -58,8 +62,8 @@ fun TerminalScreen() {
     var feedState by remember { mutableStateOf("Connecting Binance Futures…") }
     var showSettings by remember { mutableStateOf(false) }
     var showSymbolEditor by remember { mutableStateOf(false) }
-    var watchlist by remember { mutableStateOf(listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")) }
-    var selectedVenues by remember { mutableStateOf(setOf("BINANCE", "OKX", "BITGET", "GATE", "MEXC", "HYPERLIQUID", "DYDX", "GMX", "JUPITER", "PARADEX")) }
+    var watchlist by remember(prefs) { mutableStateOf(prefs.getStringSet("watchlist", null)?.toList() ?: listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")) }
+    var selectedVenues by remember(prefs) { mutableStateOf(prefs.getStringSet("selected_venues", null)?.toSet() ?: setOf("BINANCE", "OKX", "BITGET", "GATE", "MEXC", "HYPERLIQUID", "DYDX", "GMX", "JUPITER", "PARADEX")) }
     var venueScope by remember { mutableStateOf("ALL") }
     var footprintMode by remember { mutableStateOf("BID × ASK") }
     var volumeUnit by remember { mutableStateOf("QUOTE (USDT)") }
@@ -79,6 +83,9 @@ fun TerminalScreen() {
     var historyDepth by remember { mutableStateOf("24 HOURS") }
     var domDepth by remember { mutableStateOf("20") }
     var domRows by remember { mutableStateOf("PER EXCHANGE") }
+
+    LaunchedEffect(watchlist) { prefs.edit().putStringSet("watchlist", watchlist.toSet()).apply() }
+    LaunchedEffect(selectedVenues) { prefs.edit().putStringSet("selected_venues", selectedVenues).apply() }
 
     LaunchedEffect(symbol, interval, priceSource) {
         while (true) {
