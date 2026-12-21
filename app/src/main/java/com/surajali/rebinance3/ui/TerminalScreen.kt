@@ -1,6 +1,15 @@
 package com.surajali.rebinance3.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
+import com.surajali.rebinance3.data.BinanceFuturesTradeStream
+import com.surajali.rebinance3.data.HyperliquidTradeStream
+import com.surajali.rebinance3.footprint.CandleWindow
+import com.surajali.rebinance3.footprint.FootprintSettings
+import com.surajali.rebinance3.footprint.FootprintTrade
+import com.surajali.rebinance3.footprint.PureFootprintEngine
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,6 +92,51 @@ fun TerminalScreen() {
     var historyDepth by remember { mutableStateOf("24 HOURS") }
     var domDepth by remember { mutableStateOf("20") }
     var domRows by remember { mutableStateOf("PER EXCHANGE") }
+    var tradeTape by remember { mutableStateOf<List<FootprintTrade>>(emptyList()) }
+    var footprintFeedStatus by remember { mutableStateOf("Footprint feed stopped") }
+    var historyStatus by remember { mutableStateOf("History not loaded") }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val historyClient = remember { BinanceFuturesHistoryClient() }
+
+    DisposableEffect(tab, symbol, selectedVenues, venueScope) {
+        if (tab == "FOOTPRINT") {
+            val binanceEnabled = venueScope == "ALL" || "BINANCE" in selectedVenues
+            val hyperEnabled = venueScope == "ALL" || "HYPERLIQUID" in selectedVenues
+            val binance = if (binanceEnabled) BinanceFuturesTradeStream(
+                onTrade = { trade -> mainHandler.post { tradeTape = (tradeTape + trade).takeLast(20000) } },
+                onStatus = { status -> mainHandler.post { footprintFeedStatus = status } }
+            ) else null
+            val hyper = if (hyperEnabled) HyperliquidTradeStream(
+                onTrade = { trade -> mainHandler.post { tradeTape = (tradeTape + trade).takeLast(20000) } },
+                onStatus = { status -> mainHandler.post { footprintFeedStatus = status } }
+            ) else null
+            binance?.connect(symbol)
+            hyper?.connect(symbol)
+            onDispose { binance?.disconnect(); hyper?.disconnect() }
+        } else onDispose { }
+    }
+
+    LaunchedEffect(tab, symbol, venueScope, selectedVenues) {
+        if (tab == "FOOTPRINT" && (venueScope == "ALL" || "BINANCE" in selectedVenues)) {
+            historyStatus = "Loading recent Binance executions…"
+            historyClient.loadRecent(symbol, 5000) { result -> mainHandler.post {
+                result.onSuccess { rows ->
+                    tradeTape = (tradeTape + rows).distinctBy { it.venue.name + ":" + it.symbol + ":" + it.tradeId }.sortedBy { it.timestampMs }.takeLast(20000)
+                    historyStatus = "Binance history loaded: " + rows.size + " trades"
+                }.onFailure { error -> historyStatus = "History unavailable: " + (error.message ?: "unknown error") }
+            } }
+        }
+    }
+
+    val footprintResult = remember(tradeTape, symbol, interval, imbalance, stacked, minVolume, customTick, priceGrouping, venueScope, selectedVenues) {
+        val tick = customTick.toDoubleOrNull() ?: 0.0
+        val step = when (priceGrouping) { "1 TICK" -> tick; "2 TICKS" -> tick * 2; "5 TICKS" -> tick * 5; "CUSTOM" -> tick; else -> 0.0 }
+        val duration = when (interval) { "1m" -> 60000L; "3m" -> 180000L; "5m" -> 300000L; "15m" -> 900000L; "1h" -> 3600000L; "4h" -> 14400000L; else -> 86400000L }
+        val now = System.currentTimeMillis(); val currentOpen = now / duration * duration
+        val windows = (29 downTo 0).map { offset -> val open = currentOpen - offset * duration; CandleWindow(open, open + duration - 1) }
+        val selected = tradeTape.filter { (venueScope == "ALL" || it.venue.name in selectedVenues) && it.symbol.equals(symbol, true) }
+        PureFootprintEngine.calculate(symbol, windows, selected, FootprintSettings(step, imbalance.toDouble(), stacked, minVolume.toDoubleOrNull() ?: 0.0))
+    }
 
     LaunchedEffect(watchlist) { prefs.edit().putStringSet("watchlist", watchlist.toSet()).apply() }
     LaunchedEffect(selectedVenues) { prefs.edit().putStringSet("selected_venues", selectedVenues).apply() }
@@ -142,7 +196,7 @@ fun TerminalScreen() {
                         imbalance, { imbalance = it }, stacked, { stacked = it },
                         showPoc, { showPoc = it }, showValueArea, { showValueArea = it },
                         showCvd, { showCvd = it }, showDelta, { showDelta = it },
-                        { showSettings = true }
+                        { showSettings = true }, footprintResult, footprintFeedStatus, historyStatus, interval
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -309,7 +363,8 @@ private fun FootprintTab(
     mode: String, onMode: (String) -> Unit, unit: String, onUnit: (String) -> Unit,
     imbalance: Float, onImbalance: (Float) -> Unit, stacked: Int, onStacked: (Int) -> Unit,
     poc: Boolean, onPoc: (Boolean) -> Unit, va: Boolean, onVa: (Boolean) -> Unit,
-    cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit, onSettings: () -> Unit
+    cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit, onSettings: () -> Unit,
+    result: com.surajali.rebinance3.footprint.FootprintResult, feedStatus: String, historyStatus: String, interval: String
 ) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -339,12 +394,39 @@ private fun FootprintTab(
             Text("STACKED IMBALANCE: $stacked LEVELS", color = TextMain, fontSize = 10.sp)
             Slider(stacked.toFloat(), { onStacked(it.toInt().coerceIn(2, 8)) }, valueRange = 2f..8f, steps = 5)
         }
-        Box(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("FOOTPRINT ENGINE", color = TextMain, fontWeight = FontWeight.Bold)
-                Text("Exchange selectors and complete configuration are ready.", color = Muted, fontSize = 10.sp)
-                Text("Venue adapters must report LIVE before their volume is included.", color = Gold, fontSize = 9.sp)
-                Text("No synthetic or candle-estimated bid/ask volume.", color = Green, fontSize = 9.sp)
+        Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(8.dp)).padding(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("LIVE EXECUTIONS · " + interval, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(result.acceptedTradeCount.toString() + " prints", color = Green, fontSize = 9.sp)
+            }
+            Text(feedStatus, color = if (feedStatus.contains("LIVE")) Green else Gold, fontSize = 9.sp)
+            Text(historyStatus, color = Muted, fontSize = 8.sp)
+            val candle = result.candles.lastOrNull()
+            if (candle == null || candle.levels.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Waiting for actual exchange executions…", color = Muted, fontSize = 10.sp) }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("PRICE", color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                    Text("BID", color = Red, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text("ASK", color = Green, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text("DELTA", color = Gold, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    items(candle.levels.sortedByDescending { it.price }) { level ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text(String.format(Locale.US, "%.4f", level.price), color = TextMain, fontSize = 9.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                            Text(String.format(Locale.US, "%.0f", level.bidQuoteQty), color = Red, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(String.format(Locale.US, "%.0f", level.askQuoteQty), color = Green, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(String.format(Locale.US, "%.0f", level.deltaQuoteQty), color = if (level.deltaQuoteQty >= 0) Green else Red, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("POC " + (candle.pocPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"), color = Gold, fontSize = 9.sp)
+                    Text("TOTAL " + String.format(Locale.US, "%.0f", candle.totalQuoteQty), color = TextMain, fontSize = 9.sp)
+                    Text("DELTA " + String.format(Locale.US, "%.0f", candle.deltaQuoteQty), color = if (candle.deltaQuoteQty >= 0) Green else Red, fontSize = 9.sp)
+                }
+                Text("Duplicates: " + result.duplicateTradeCount + " · Rejected: " + result.rejectedTradeCount + " · Capture: " + if (candle.captureComplete) "COMPLETE" else "PARTIAL", color = Muted, fontSize = 8.sp)
             }
         }
     }
