@@ -261,7 +261,7 @@ fun TerminalScreen() {
 private fun TopHeader(status: String) {
     Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("TRADOOR-STYLE TERMINAL", color = TextMain, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.sp)
+            Text("REBINANCE ORDER FLOW", color = TextMain, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.sp)
             Text("CEX + DEX ORDER FLOW", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
