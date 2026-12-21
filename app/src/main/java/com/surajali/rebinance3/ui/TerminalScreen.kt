@@ -427,18 +427,19 @@ private fun FootprintTab(
                     Text("BINANCE DOM · PARTIAL TOP-20", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Text(domStatus, color = if (domStatus.contains("LIVE")) Green else Muted, fontSize = 8.sp)
                 }
-                if (domBook == null || domBook.bids.isEmpty() || domBook.asks.isEmpty()) {
+                val currentBook = domBook
+                if (currentBook == null || currentBook.bids.isEmpty() || currentBook.asks.isEmpty()) {
                     Text("Waiting for depth snapshot…", color = Muted, fontSize = 8.sp)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("BID  " + String.format(Locale.US, "%.4f", domBook.bestBid?.price ?: 0.0), color = Green, fontSize = 9.sp)
-                        Text("ASK  " + String.format(Locale.US, "%.4f", domBook.bestAsk?.price ?: 0.0), color = Red, fontSize = 9.sp)
-                        Text(domBook.bids.size.toString() + "/" + domBook.asks.size + " levels", color = Muted, fontSize = 8.sp)
+                        Text("BID  " + String.format(Locale.US, "%.4f", currentBook.bestBid?.price ?: 0.0), color = Green, fontSize = 9.sp)
+                        Text("ASK  " + String.format(Locale.US, "%.4f", currentBook.bestAsk?.price ?: 0.0), color = Red, fontSize = 9.sp)
+                        Text(currentBook.bids.size.toString() + "/" + currentBook.asks.size + " levels", color = Muted, fontSize = 8.sp)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("BIDS · PRICE / QTY", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                            domBook.bids.sortedByDescending { it.price }.take(5).forEach { level ->
+                            currentBook.bids.sortedByDescending { it.price }.take(5).forEach { level ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(String.format(Locale.US, "%.2f", level.price), color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
                                     Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
@@ -447,7 +448,7 @@ private fun FootprintTab(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("ASKS · PRICE / QTY", color = Red, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                            domBook.asks.sortedBy { it.price }.take(5).forEach { level ->
+                            currentBook.asks.sortedBy { it.price }.take(5).forEach { level ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(String.format(Locale.US, "%.2f", level.price), color = Red, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
                                     Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
