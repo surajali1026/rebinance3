@@ -11,7 +11,25 @@ enum class FuturesVenue {
     DYDX,
     GMX,
     JUPITER,
-    PARADEX
+    PARADEX,
+    LIGHTER,
+    BINGX,
+    KRAKEN,
+    HTX,
+    BITFINEX,
+    ASTER,
+    DERIBIT,
+    BITSTAMP,
+    BLOFIN,
+    BITUNIX,
+    UPBIT,
+    BITHUMB,
+    KUCOIN,
+    CRYPTOCOM,
+    HASHKEY,
+    WOOFI,
+    NADO,
+    POLONIEX
 }
 
 data class FootprintTrade(
