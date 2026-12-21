@@ -287,7 +287,7 @@ private fun ChartTab(
             }
             TextButton(onClick = onEditSymbol) { Text("CHANGE", color = Green, fontSize = 10.sp) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("LAST", "MARK", "INDEX").forEach { choice -> Choice(choice, source == choice) { onSource(choice) } }
             Spacer(Modifier.width(8.dp))
             listOf("1m", "3m", "5m", "15m", "1h", "4h", "1d").forEach { choice -> Choice(choice, interval == choice) { onInterval(choice) } }
