@@ -1,51 +1,49 @@
-# ReBinance3 — Multi-Exchange Futures Order-Flow Terminal
+# ReBinance3 — Native Android Order-Flow Terminal
 
-Native Android terminal inspired by Tradoor's charting density and interaction model.
+Native Android terminal using Tradoor as the product reference for chart-first workflow and multi-exchange order flow.
 
-## Product decisions
-- Three tabs: Last / Mark, Watchlist, Footprint.
-- Candlestick source: Binance USD-M Futures; Last and Mark klines are selectable.
-- Footprint scope: All supported venues or Custom CEX + DEX selection.
-- DOM: separate per exchange; no synthetic merged executable book.
-- Native Android / Kotlin / Jetpack Compose.
-- Executed trades only for footprint. Never infer bid/ask from candle volume.
-- Bybit excluded.
+## Main workflow
+- **Watchlist** — add/remove futures symbols and open a selected market on the chart.
+- **Chart** — Binance USD-M candles with selectable **Last**, **Mark** and **Index** price sources; timeframe controls and pinch-zoom / pan.
+- **Analysis** — candle OHLC, body/wick structure, previous-close change and volume context.
+- **Footprint indicator** — shown inside the Chart tab, can be switched on/off; exchange selection is in Footprint Settings rather than a separate main tab.
 
-## Current rebuild foundation
-- Replaced the old monolithic screen with a new three-tab terminal UI.
-- Binance Futures REST candle loader for Last and Mark klines, refreshing every 2.5 seconds.
-- Candle renderer with price grid, wicks, bodies and volume bars.
-- Watchlist add/remove/open flow.
-- Footprint settings surface: venue scope, venue selectors, footprint modes, volume units, price grouping, custom tick, imbalance, stacked levels, minimum volume, POC, value area, unfinished auction, zero print, CVD, delta, volume profile, history range and DOM depth/layout.
-- Existing pure footprint calculation engine and Binance / Hyperliquid feeds retained for integration.
+## Footprint exchange selection
+The selector includes the CEX and DEX venues listed in Tradoor's public venue catalogue, excluding Bybit per the project requirement. It supports All Exchanges and Custom selection.
+
+**Only Binance USD-M and Hyperliquid currently have connected trade adapters.** The remaining venues are visible/selectable in the settings catalogue but are marked Planned; they do not contribute fabricated or candle-estimated trades. The current footprint renderer shows recent populated candle columns with bid/ask quote quantities, POC, delta and volume. History currently loads Binance aggregate trades only.
+
+## Current implementation status
+- Binance USD-M Last klines: `/fapi/v1/klines`.
+- Binance USD-M Mark klines: `/fapi/v1/markPriceKlines`.
+- Binance USD-M Index klines: `/fapi/v1/indexPriceKlines`.
+- Binance Futures and Hyperliquid live public trade streams.
+- Binance recent aggregate-trade history (bounded to 5,000 records).
+- Footprint aggregation uses executed trades and deduplicates by venue + native symbol + native trade ID.
+- Binance DOM is a partial top-20 snapshot. It is **not** a sequence-synchronized full order book.
+- Watchlist and selected footprint venues persist locally.
+- Native Android / Kotlin / Jetpack Compose; no web/PWA wrapper.
 
 ## Venue roadmap
 | Venue | Type | State |
 |---|---|---|
-| Binance USD-M | CEX | Existing trade/depth feeds; new Last/Mark kline loader |
-| Hyperliquid | Perpetual DEX | Existing public trade feed |
-| OKX | CEX | Adapter to implement |
-| Bitget | CEX | Adapter to implement |
-| Gate.io | CEX | Adapter to implement |
-| MEXC | CEX | Adapter to implement |
-| Coinbase International | CEX | Adapter to implement |
-| dYdX | Perpetual DEX | Adapter to implement |
-| GMX | Perpetual DEX | Adapter to implement |
-| Jupiter Perps | Perpetual DEX | Adapter to implement |
-| Paradex | Perpetual DEX | Adapter to implement |
+| Binance USD-M | CEX | Live trade adapter; Last/Mark/Index candles; partial top-20 DOM |
+| Hyperliquid | DEX | Live public trade adapter |
+| OKX, Bitget, Gate, MEXC | CEX | Planned adapters |
+| BingX, Kraken, HTX, Bitfinex, Deribit | CEX | Planned adapters |
+| Coinbase International, Bitstamp, BloFin, Bitunix | CEX | Planned adapters |
+| Upbit, Bithumb, KuCoin, Crypto.com, HashKey, Poloniex | CEX | Planned adapters |
+| Lighter, Aster, WOOFi, Nado, dYdX, GMX, Jupiter, Paradex | DEX | Planned adapters |
 
-A venue selector is not proof of a live feed. Only adapters that are connected, symbol-mapped and validated may contribute to totals. Unsupported venues remain visibly disconnected and excluded.
-
-See docs/architecture.md for the target pipeline, settings schema, aggregation rules and implementation phases.
-
-## Build
-Open in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions runs Android CI on pushes and pull requests.
+A venue appearing in the selector is not proof of a live feed. Only connected, symbol-mapped and validated adapters may contribute to footprint totals. Unsupported venues remain disconnected and are excluded.
 
 ## Data integrity
-- Normalize venue-native symbols and quote currencies before aggregation.
-- Preserve venue, native symbol, trade ID, timestamp, price, base quantity, contract quantity, quote notional and aggressor side.
+- Preserve venue, native instrument, trade ID, timestamp, price, base quantity, contract quantity, quote notional and aggressor side.
 - Deduplicate by venue + native instrument + native trade ID.
-- Handle inverse contracts and multipliers explicitly.
+- Handle inverse contracts and contract multipliers explicitly before enabling a venue.
 - Track per-venue gaps and historical coverage; missing trades are not zero volume.
 - Keep DOM books separate per venue.
 - CEX + DEX totals are indicative cross-venue analytics, not immediately fillable liquidity.
+
+## Build
+Open in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions runs unit tests and assembles a debug APK.
