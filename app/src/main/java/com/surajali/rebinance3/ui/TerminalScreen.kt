@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -372,6 +373,30 @@ private fun BinanceCandleChart(bars: List<Kline>, modifier: Modifier = Modifier)
 @Composable
 private fun WatchlistTab(items: List<String>, onItems: (List<String>) -> Unit, onOpen: (String) -> Unit) {
     var newSymbol by remember { mutableStateOf("") }
+    var tickers by remember { mutableStateOf<Map<String, Pair<Double, Double>>>(emptyMap()) }
+    val tickerClient = remember { OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build() }
+    LaunchedEffect(items) {
+        while (true) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/ticker/24hr").get().build()
+                    tickerClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) error("Ticker HTTP ${response.code}")
+                        val array = JSONArray(response.body?.string() ?: "[]")
+                        buildMap {
+                            for (i in 0 until array.length()) {
+                                val row = array.getJSONObject(i)
+                                val name = row.optString("symbol")
+                                if (name in items) put(name, row.optString("lastPrice").toDouble() to row.optString("priceChangePercent").toDouble())
+                            }
+                        }
+                    }
+                }
+            }
+            result.onSuccess { tickers = it }
+            delay(5000)
+        }
+    }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("FUTURES WATCHLIST", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -383,7 +408,10 @@ private fun WatchlistTab(items: List<String>, onItems: (List<String>) -> Unit, o
                 Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).clickable { onOpen(item) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(item, color = TextMain, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        Text("Binance USD-M perpetual", color = Muted, fontSize = 9.sp)
+                        val quote = tickers[item]
+                        Text(if (quote == null) "Binance USD-M perpetual · loading price" else
+                            String.format(Locale.US, "$%,.2f  %+.2f%%", quote.first, quote.second),
+                            color = if ((quote?.second ?: 0.0) >= 0) Green else Red, fontSize = 9.sp)
                     }
                     Text("OPEN CHART  ›", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { onItems(items - item) }) { Text("×", color = Red) }
@@ -417,7 +445,7 @@ private fun CandleAnalysisTab(symbol: String, interval: String, source: String, 
         last.close > last.open -> "Bullish candle"
         else -> "Bearish candle"
     }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
             Text("CANDLE ANALYSIS", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("$symbol · $interval · BINANCE $source PRICE", color = Muted, fontSize = 9.sp)
