@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
 import java.util.concurrent.TimeUnit
 
 private val Bg = Color(0xFF080B10)
@@ -75,7 +78,7 @@ fun TerminalScreen() {
     var showFootprint by remember { mutableStateOf(true) }
     var showSymbolEditor by remember { mutableStateOf(false) }
     var watchlist by remember(prefs) { mutableStateOf(prefs.getStringSet("watchlist", null)?.toList() ?: listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")) }
-    var selectedVenues by remember(prefs) { mutableStateOf(prefs.getStringSet("selected_venues", null)?.toSet() ?: setOf("BINANCE", "OKX", "BITGET", "GATE", "MEXC", "HYPERLIQUID", "DYDX", "GMX", "JUPITER", "PARADEX")) }
+    var selectedVenues by remember(prefs) { mutableStateOf(prefs.getStringSet("selected_venues", null)?.toSet() ?: venueList.map { it.id }.toSet()) }
     var venueScope by remember { mutableStateOf("ALL") }
     var footprintMode by remember { mutableStateOf("BID × ASK") }
     var volumeUnit by remember { mutableStateOf("QUOTE (USDT)") }
@@ -262,8 +265,8 @@ private fun TopHeader(status: String) {
             Text("CEX + DEX ORDER FLOW", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("●", color = if (status.contains("REST REFRESH")) Green else Gold, fontSize = 10.sp)
-            Text(if (status.contains("REST REFRESH")) "BINANCE REST DATA" else "CONNECTING", color = Muted, fontSize = 8.sp)
+            Text("●", color = if (status.contains("CANDLES")) Green else Gold, fontSize = 10.sp)
+            Text(if (status.contains("CANDLES")) "BINANCE FUTURES" else "CONNECTING", color = Muted, fontSize = 8.sp)
         }
     }
 }
@@ -667,11 +670,11 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
 private val venueList = listOf(
     VenueOption("BINANCE", "Binance USD-M", false, true),
     VenueOption("OKX", "OKX Perpetual", false, false), VenueOption("BITGET", "Bitget Futures", false, false),
-    VenueOption("HYPERLIQUID", "Hyperliquid", true, true), VenueOption("GATE", "Gate Futures", false, false),
+    VenueOption("HYPERLIQUID", "Hyperliquid", true, true), VenueOption("GATE_IO", "Gate Futures", false, false),
     VenueOption("LIGHTER", "Lighter", true, false), VenueOption("BINGX", "BingX Perpetual", false, false),
     VenueOption("KRAKEN", "Kraken Futures", false, false), VenueOption("HTX", "HTX Futures", false, false),
     VenueOption("BITFINEX", "Bitfinex", false, false), VenueOption("ASTER", "Aster", true, false),
-    VenueOption("DERIBIT", "Deribit", false, false), VenueOption("COINBASE", "Coinbase International", false, false),
+    VenueOption("DERIBIT", "Deribit", false, false), VenueOption("COINBASE_INTL", "Coinbase International", false, false),
     VenueOption("BITSTAMP", "Bitstamp", false, false), VenueOption("BLOFIN", "BloFin", false, false),
     VenueOption("BITUNIX", "Bitunix", false, false), VenueOption("UPBIT", "Upbit", false, false),
     VenueOption("BITHUMB", "Bithumb", false, false), VenueOption("KUCOIN", "KuCoin Futures", false, false),
