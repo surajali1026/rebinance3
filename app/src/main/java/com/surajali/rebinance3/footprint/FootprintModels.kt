@@ -1,7 +1,17 @@
 package com.surajali.rebinance3.footprint
 
 enum class FuturesVenue {
-    BINANCE, OKX, BITGET, GATE_IO, MEXC, HYPERLIQUID, DYDX, PARADEX
+    BINANCE,
+    OKX,
+    BITGET,
+    GATE_IO,
+    MEXC,
+    COINBASE_INTL,
+    HYPERLIQUID,
+    DYDX,
+    GMX,
+    JUPITER,
+    PARADEX
 }
 
 data class FootprintTrade(
