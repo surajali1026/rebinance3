@@ -554,32 +554,38 @@ private fun FootprintTab(
                 }
                 Text("Snapshot only — not a sequence-synchronized full order book.", color = Gold, fontSize = 7.sp)
             }
-            val candle = result.candles.lastOrNull()
-            if (candle == null || candle.levels.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Waiting for actual exchange executions…", color = Muted, fontSize = 10.sp) }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("PRICE", color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1f))
-                    Text("BID", color = Red, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                    Text("ASK", color = Green, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                    Text("DELTA", color = Gold, fontSize = 8.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            val populated = result.candles.filter { it.levels.isNotEmpty() }.takeLast(8)
+            if (populated.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Waiting for actual exchange executions…", color = Muted, fontSize = 10.sp)
                 }
-                LazyColumn(Modifier.weight(1f)) {
-                    items(candle.levels.sortedByDescending { it.price }) { level ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            Text(String.format(Locale.US, "%.4f", level.price), color = TextMain, fontSize = 9.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                            Text(String.format(Locale.US, "%.0f", level.bidQuoteQty), color = Red, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(String.format(Locale.US, "%.0f", level.askQuoteQty), color = Green, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(String.format(Locale.US, "%.0f", level.deltaQuoteQty), color = if (level.deltaQuoteQty >= 0) Green else Red, fontSize = 9.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            } else {
+                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(populated) { candle ->
+                        Column(Modifier.width(126.dp).fillMaxHeight().background(Panel2, RoundedCornerShape(6.dp)).padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(candle.openTimeMs)), color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("PRICE", color = Muted, fontSize = 7.sp)
+                                Text("BID", color = Red, fontSize = 7.sp)
+                                Text("ASK", color = Green, fontSize = 7.sp)
+                            }
+                            candle.levels.sortedByDescending { it.price }.take(12).forEach { level ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(String.format(Locale.US, "%.2f", level.price), color = if (candle.pocPrice == level.price) Gold else TextMain, fontSize = 7.sp, fontFamily = FontFamily.Monospace)
+                                    Text(String.format(Locale.US, "%.0f", level.bidQuoteQty), color = Red, fontSize = 7.sp)
+                                    Text(String.format(Locale.US, "%.0f", level.askQuoteQty), color = Green, fontSize = 7.sp)
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text("POC " + (candle.pocPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"), color = Gold, fontSize = 8.sp)
+                            Text("Δ " + String.format(Locale.US, "%.0f", candle.deltaQuoteQty), color = if (candle.deltaQuoteQty >= 0) Green else Red, fontSize = 8.sp)
+                            Text("VOL " + String.format(Locale.US, "%.0f", candle.totalQuoteQty), color = TextMain, fontSize = 8.sp)
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("POC " + (candle.pocPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"), color = Gold, fontSize = 9.sp)
-                    Text("TOTAL " + String.format(Locale.US, "%.0f", candle.totalQuoteQty), color = TextMain, fontSize = 9.sp)
-                    Text("DELTA " + String.format(Locale.US, "%.0f", candle.deltaQuoteQty), color = if (candle.deltaQuoteQty >= 0) Green else Red, fontSize = 9.sp)
-                }
-                Text("Duplicates: " + result.duplicateTradeCount + " · Rejected: " + result.rejectedTradeCount + " · Capture: " + if (candle.captureComplete) "COMPLETE" else "PARTIAL", color = Muted, fontSize = 8.sp)
+                Text("Recent populated bars · " + result.acceptedTradeCount + " accepted · " + result.duplicateTradeCount + " duplicates · " + result.rejectedTradeCount + " rejected · data capture PARTIAL",
+                    color = Muted, fontSize = 8.sp)
             }
         }
     }
