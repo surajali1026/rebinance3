@@ -28,6 +28,18 @@ class PureFootprintEngineTest {
     }
 
     @Test
+    fun identicalNativeTradeIdsFromDifferentVenuesRemainDistinct() {
+        val trades = listOf(
+            FootprintTrade(FuturesVenue.BINANCE, "BTCUSDT", 1_000, 100.0, 1.0, 100.0, true, "same-id"),
+            FootprintTrade(FuturesVenue.HYPERLIQUID, "BTCUSDT", 1_000, 100.0, 2.0, 200.0, true, "same-id")
+        )
+        val result = PureFootprintEngine.calculate("BTCUSDT", listOf(CandleWindow(1_000, 1_999)), trades)
+        assertEquals(2, result.acceptedTradeCount)
+        assertEquals(0, result.duplicateTradeCount)
+        assertEquals(300.0, result.candles.single().totalQuoteQty, 0.0001)
+    }
+
+    @Test
     fun noTradesMeansNoSyntheticFootprintRows() {
         val result = PureFootprintEngine.calculate(
             "ETHUSDT",
