@@ -6,9 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, tradoor-terminal-rebuild]
   pull_request:
-    branches: [main]
+    branches: [main, tradoor-terminal-rebuild]
   workflow_dispatch:
 
 permissions:
