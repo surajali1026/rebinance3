@@ -313,7 +313,7 @@ private fun ChartTab(
         Text("CANDLE CHART · PINCH TO ZOOM · DRAG TO PAN", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         BinanceCandleChart(bars, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(status, color = if (status.contains("LIVE")) Green else Gold, fontSize = 9.sp)
+            Text(status, color = if (status.contains("CANDLES")) Green else Gold, fontSize = 9.sp)
             Text("SOURCE: BINANCE ${source} PRICE", color = Muted, fontSize = 9.sp)
         }
     }
