@@ -42,7 +42,7 @@ private val TextMain = Color(0xFFEAF0F6)
 private val Gold = Color(0xFFF2C66D)
 
 private data class Kline(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
-private data class VenueOption(val id: String, val label: String, val dex: Boolean)
+private data class VenueOption(val id: String, val label: String, val dex: Boolean, val ready: Boolean)
 
 @Composable
 fun TerminalScreen() {
@@ -302,7 +302,7 @@ private fun FootprintTab(
             Choice("CUSTOM", scope == "CUSTOM") { onScope("CUSTOM") }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            venueList.forEach { v -> Choice(v.id, v.id in venues) { onVenues(if (v.id in venues) venues - v.id else venues + v.id) } }
+            venueList.forEach { v -> Choice(if (v.ready) v.id else "${v.id} · SOON", v.id in venues) { onVenues(if (v.id in venues) venues - v.id else venues + v.id) } }
         }
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column { Text("MODE", color = Muted, fontSize = 8.sp); Text(mode, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
@@ -346,7 +346,7 @@ private fun FootprintSettingsDialog(
             LazyColumn(Modifier.heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 item { SettingGroup("DATA SCOPE") {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Choice("ALL CEX + DEX", venueScope == "ALL") { onScope("ALL") }; Choice("CUSTOM", venueScope == "CUSTOM") { onScope("CUSTOM") } }
-                    venueList.forEach { v -> SettingToggle(v.label, v.id in selectedVenues, { onVenues(if (v.id in selectedVenues) selectedVenues - v.id else selectedVenues + v.id) }) }
+                    venueList.forEach { v -> SettingToggle(v.label + if (v.ready) " · LIVE ADAPTER" else " · PLANNED", v.id in selectedVenues, { onVenues(if (v.id in selectedVenues) selectedVenues - v.id else selectedVenues + v.id) }) }
                 } }
                 item { SettingGroup("FOOTPRINT TYPE") { listOf("BID × ASK", "DELTA", "VOLUME", "LADDER", "CLUSTER").forEach { Choice(it, mode == it) { onMode(it) } } } }
                 item { SettingGroup("VOLUME DISPLAY") { listOf("QUOTE (USDT)", "BASE QTY", "USD NOTIONAL").forEach { Choice(it, unit == it) { onUnit(it) } } } }
@@ -408,9 +408,9 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 private val venueList = listOf(
-    VenueOption("BINANCE", "Binance Futures", false), VenueOption("OKX", "OKX Perpetual", false),
-    VenueOption("BITGET", "Bitget Futures", false), VenueOption("GATE", "Gate.io Futures", false),
-    VenueOption("MEXC", "MEXC Futures", false), VenueOption("COINBASE_INTL", "Coinbase International", false),
-    VenueOption("HYPERLIQUID", "Hyperliquid", true), VenueOption("DYDX", "dYdX", true),
-    VenueOption("GMX", "GMX", true), VenueOption("JUPITER", "Jupiter Perps", true), VenueOption("PARADEX", "Paradex", true)
+    VenueOption("BINANCE", "Binance Futures", false, true), VenueOption("OKX", "OKX Perpetual", false, false),
+    VenueOption("BITGET", "Bitget Futures", false, false), VenueOption("GATE", "Gate.io Futures", false, false),
+    VenueOption("MEXC", "MEXC Futures", false, false), VenueOption("COINBASE_INTL", "Coinbase International", false, false),
+    VenueOption("HYPERLIQUID", "Hyperliquid", true, true), VenueOption("DYDX", "dYdX", true, false),
+    VenueOption("GMX", "GMX", true, false), VenueOption("JUPITER", "Jupiter Perps", true, false), VenueOption("PARADEX", "Paradex", true, false)
 )
