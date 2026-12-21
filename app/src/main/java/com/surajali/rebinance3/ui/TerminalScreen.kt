@@ -5,8 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import com.surajali.rebinance3.data.BinanceFuturesHistoryClient
 import com.surajali.rebinance3.data.BinanceFuturesTradeStream
-import com.surajali.rebinance3.data.BinancePartialDepthStream
-import com.surajali.rebinance3.data.PartialOrderBook
 import com.surajali.rebinance3.data.HyperliquidTradeStream
 import com.surajali.rebinance3.footprint.CandleWindow
 import com.surajali.rebinance3.footprint.FootprintSettings
@@ -97,14 +95,10 @@ fun TerminalScreen() {
     var showDelta by remember { mutableStateOf(true) }
     var showVolumeProfile by remember { mutableStateOf(false) }
     var historyDepth by remember { mutableStateOf("24 HOURS") }
-    var domDepth by remember { mutableStateOf("20") }
-    var domRows by remember { mutableStateOf("PER EXCHANGE") }
     var tradeTape by remember { mutableStateOf<List<FootprintTrade>>(emptyList()) }
     val pendingTrades = remember { mutableListOf<FootprintTrade>() }
     var footprintFeedStatus by remember { mutableStateOf("Footprint feed stopped") }
     var historyStatus by remember { mutableStateOf("History not loaded") }
-    var domBook by remember { mutableStateOf<PartialOrderBook?>(null) }
-    var domStatus by remember { mutableStateOf("DOM stopped") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val historyClient = remember { BinanceFuturesHistoryClient() }
 
@@ -120,14 +114,9 @@ fun TerminalScreen() {
                 onTrade = { trade -> synchronized(pendingTrades) { pendingTrades.add(trade) } },
                 onStatus = { status -> mainHandler.post { footprintFeedStatus = status } }
             ) else null
-            val depth = if (binanceEnabled) BinancePartialDepthStream(
-                onBook = { book -> mainHandler.post { domBook = book } },
-                onStatus = { status -> mainHandler.post { domStatus = status } }
-            ) else null
             binance?.connect(symbol)
             hyper?.connect(symbol)
-            depth?.connect(symbol)
-            onDispose { binance?.disconnect(); hyper?.disconnect(); depth?.disconnect(); domBook = null; domStatus = "DOM stopped" }
+            onDispose { binance?.disconnect(); hyper?.disconnect() }
         } else onDispose { }
     }
 
@@ -224,7 +213,7 @@ fun TerminalScreen() {
                             imbalance, { imbalance = it }, stacked, { stacked = it },
                             showPoc, { showPoc = it }, showValueArea, { showValueArea = it },
                             showCvd, { showCvd = it }, showDelta, { showDelta = it },
-                            { showSettings = true }, footprintResult, footprintFeedStatus, historyStatus, interval, domBook, domStatus,
+                            { showSettings = true }, footprintResult, footprintFeedStatus, historyStatus, interval,
                             Modifier.weight(0.48f)
                         )
                     }
@@ -252,8 +241,7 @@ fun TerminalScreen() {
             showValueArea = showValueArea, onValueArea = { showValueArea = it }, valueArea = valueAreaPercent, onValueAreaPercent = { valueAreaPercent = it },
             unfinished = showUnfinishedAuction, onUnfinished = { showUnfinishedAuction = it }, zeroPrint = showZeroPrint, onZeroPrint = { showZeroPrint = it },
             cvd = showCvd, onCvd = { showCvd = it }, delta = showDelta, onDelta = { showDelta = it },
-            profile = showVolumeProfile, onProfile = { showVolumeProfile = it }, historyDepth = historyDepth, onHistory = { historyDepth = it },
-            domDepth = domDepth, onDomDepth = { domDepth = it }, domRows = domRows, onDomRows = { domRows = it }
+            profile = showVolumeProfile, onProfile = { showVolumeProfile = it }, historyDepth = historyDepth, onHistory = { historyDepth = it }
         )
     }
 }
@@ -509,13 +497,13 @@ private fun AnalysisBar(label: String, percent: Double, color: Color) {
 
 @Composable
 private fun FootprintTab(
-    symbol: String, scope: String, onScope: (String) -> Unit, venues: Set<String>, onVenues: (Set<String>) -> Unit,
+    symbol: String,
     mode: String, onMode: (String) -> Unit, unit: String, onUnit: (String) -> Unit,
     imbalance: Float, onImbalance: (Float) -> Unit, stacked: Int, onStacked: (Int) -> Unit,
     poc: Boolean, onPoc: (Boolean) -> Unit, va: Boolean, onVa: (Boolean) -> Unit,
     cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit, onSettings: () -> Unit,
     result: com.surajali.rebinance3.footprint.FootprintResult, feedStatus: String, historyStatus: String, interval: String,
-    domBook: PartialOrderBook?, domStatus: String, modifier: Modifier = Modifier
+    modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -545,43 +533,6 @@ private fun FootprintTab(
             }
             Text(feedStatus, color = if (feedStatus.contains("LIVE")) Green else Gold, fontSize = 9.sp)
             Text(historyStatus, color = Muted, fontSize = 8.sp)
-            Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(7.dp)).padding(7.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("BINANCE DOM · PARTIAL TOP-20", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Text(domStatus, color = if (domStatus.contains("LIVE")) Green else Muted, fontSize = 8.sp)
-                }
-                val currentBook = domBook
-                if (currentBook == null || currentBook.bids.isEmpty() || currentBook.asks.isEmpty()) {
-                    Text("Waiting for depth snapshot…", color = Muted, fontSize = 8.sp)
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("BID  " + String.format(Locale.US, "%.4f", currentBook.bestBid?.price ?: 0.0), color = Green, fontSize = 9.sp)
-                        Text("ASK  " + String.format(Locale.US, "%.4f", currentBook.bestAsk?.price ?: 0.0), color = Red, fontSize = 9.sp)
-                        Text(currentBook.bids.size.toString() + "/" + currentBook.asks.size + " levels", color = Muted, fontSize = 8.sp)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("BIDS · PRICE / QTY", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                            currentBook.bids.sortedByDescending { it.price }.take(5).forEach { level ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(String.format(Locale.US, "%.2f", level.price), color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
-                                    Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
-                                }
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("ASKS · PRICE / QTY", color = Red, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                            currentBook.asks.sortedBy { it.price }.take(5).forEach { level ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(String.format(Locale.US, "%.2f", level.price), color = Red, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
-                                    Text(String.format(Locale.US, "%.4f", level.quantity), color = TextMain, fontSize = 8.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                Text("Snapshot only — not a sequence-synchronized full order book.", color = Gold, fontSize = 7.sp)
-            }
             val populated = result.candles.filter { it.levels.isNotEmpty() }.takeLast(8)
             if (populated.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -629,8 +580,7 @@ private fun FootprintSettingsDialog(
     showValueArea: Boolean, onValueArea: (Boolean) -> Unit, valueArea: Float, onValueAreaPercent: (Float) -> Unit,
     unfinished: Boolean, onUnfinished: (Boolean) -> Unit, zeroPrint: Boolean, onZeroPrint: (Boolean) -> Unit,
     cvd: Boolean, onCvd: (Boolean) -> Unit, delta: Boolean, onDelta: (Boolean) -> Unit,
-    profile: Boolean, onProfile: (Boolean) -> Unit, historyDepth: String, onHistory: (String) -> Unit,
-    domDepth: String, onDomDepth: (String) -> Unit, domRows: String, onDomRows: (String) -> Unit
+    profile: Boolean, onProfile: (Boolean) -> Unit, historyDepth: String, onHistory: (String) -> Unit
 ) {
     AlertDialog(onDismissRequest = onClose, title = { Text("FOOTPRINT SETTINGS · A TO Z") },
         text = {
@@ -661,15 +611,7 @@ private fun FootprintSettingsDialog(
                     SettingToggle("VOLUME PROFILE", profile, onProfile)
                 } }
                 item { SettingGroup("ORDER FLOW") { SettingToggle("CVD", cvd, onCvd); SettingToggle("DELTA", delta, onDelta) } }
-                item { SettingGroup("HISTORY & DOM") {
-                    listOf("1 HOUR", "6 HOURS", "24 HOURS", "7 DAYS").forEach { Choice(it, historyDepth == it) { onHistory(it) } }
-                    Text("DOM depth", color = Muted, fontSize = 10.sp)
-                    listOf("10", "20").forEach { Choice(it, domDepth == it) { onDomDepth(it) } }
-                    Text("Binance partial-depth stream supports at most 20 levels per side.", color = Gold, fontSize = 8.sp)
-                    Text("DOM layout", color = Muted, fontSize = 10.sp)
-                    listOf("PER EXCHANGE", "COMBINED VIEW").forEach { Choice(it, domRows == it) { onDomRows(it) } }
-                    Text("DOM stays exchange-separated by default. Combined view is a visual comparison only.", color = Gold, fontSize = 9.sp)
-                } }
+                item { SettingGroup("TRADE HISTORY") { listOf("1 HOUR", "6 HOURS", "24 HOURS", "7 DAYS").forEach { Choice(it, historyDepth == it) { onHistory(it) } } } }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("DONE") } }
