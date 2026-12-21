@@ -95,6 +95,7 @@ fun TerminalScreen() {
     var domDepth by remember { mutableStateOf("20") }
     var domRows by remember { mutableStateOf("PER EXCHANGE") }
     var tradeTape by remember { mutableStateOf<List<FootprintTrade>>(emptyList()) }
+    val pendingTrades = remember { mutableListOf<FootprintTrade>() }
     var footprintFeedStatus by remember { mutableStateOf("Footprint feed stopped") }
     var historyStatus by remember { mutableStateOf("History not loaded") }
     var domBook by remember { mutableStateOf<PartialOrderBook?>(null) }
@@ -107,11 +108,11 @@ fun TerminalScreen() {
             val binanceEnabled = venueScope == "ALL" || "BINANCE" in selectedVenues
             val hyperEnabled = venueScope == "ALL" || "HYPERLIQUID" in selectedVenues
             val binance = if (binanceEnabled) BinanceFuturesTradeStream(
-                onTrade = { trade -> mainHandler.post { tradeTape = (tradeTape + trade).takeLast(20000) } },
+                onTrade = { trade -> synchronized(pendingTrades) { pendingTrades.add(trade) } },
                 onStatus = { status -> mainHandler.post { footprintFeedStatus = status } }
             ) else null
             val hyper = if (hyperEnabled) HyperliquidTradeStream(
-                onTrade = { trade -> mainHandler.post { tradeTape = (tradeTape + trade).takeLast(20000) } },
+                onTrade = { trade -> synchronized(pendingTrades) { pendingTrades.add(trade) } },
                 onStatus = { status -> mainHandler.post { footprintFeedStatus = status } }
             ) else null
             val depth = if (binanceEnabled) BinancePartialDepthStream(
@@ -123,6 +124,16 @@ fun TerminalScreen() {
             depth?.connect(symbol)
             onDispose { binance?.disconnect(); hyper?.disconnect(); depth?.disconnect(); domBook = null; domStatus = "DOM stopped" }
         } else onDispose { }
+    }
+
+    LaunchedEffect(tab) {
+        if (tab == "FOOTPRINT") {
+            while (true) {
+                delay(250)
+                val batch = synchronized(pendingTrades) { pendingTrades.toList().also { pendingTrades.clear() } }
+                if (batch.isNotEmpty()) tradeTape = (tradeTape + batch).takeLast(20000)
+            }
+        }
     }
 
     LaunchedEffect(tab, symbol, venueScope, selectedVenues) {
